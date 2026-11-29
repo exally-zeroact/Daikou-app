@@ -26,8 +26,8 @@
 | sha256（先頭16桁） | バイト | ファイル |
 |---|---|---|
 | `8fb135e13f644917` | 4,918 | `dk-customers/index.ts` |
-| `9fc208fce3e6fe66` | 5,312 | `dk-issue-license/index.ts` |
-| `42d3148b6f01038d` | 4,436 | `dk-register-company/index.ts` |
+| `e9646a57caff60d8` | 6,046 | `dk-issue-license/index.ts` |
+| `f86c1c3ab97265f0` | 5,189 | `dk-register-company/index.ts` |
 | `f72a6cfd02d9062f` | 13,639 | `dk-sync-jobs/index.ts` |
 | `b1b21781702355e8` | 11,000 | `dk-sync-jobs/meisai-row.js` |
 
@@ -61,3 +61,7 @@
 
 ⇒ 指示役の裁定「呼ばれていない → 消す」に従い、テスト線（`c7a5b186`）と本番の両方から消した。
    git に残るので戻せる。
+
+## 2026-11-29 写し直し（v16-2・登録しただけの会社を off にする）
+
+テスト線 `9d8a683b8` の `dk-issue-license/index.ts`・`dk-register-company/index.ts` を1バイトも変えずに写した（上の表の2行を新しい sha256 に直した）。
