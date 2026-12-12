@@ -32,6 +32,7 @@ export const WEBKIT_KUMI = [
   'soukou-hozon-ippai.spec.js',
   'zenkai-tsuzuki-shirase.spec.js',
   'history-times.spec.js',
+  'haguruma-sheet-kakusu.spec.js',
   'appbar-single-row.spec.js',
   // お金
   'fare-billing-freeze.spec.js',
