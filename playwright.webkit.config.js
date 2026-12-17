@@ -35,6 +35,8 @@ export const WEBKIT_KUMI = [
   'soukou-hozon-ippai.spec.js',
   'zenkai-tsuzuki-shirase.spec.js',
   'history-times.spec.js',
+  // 請求先の 印が 次の 代行に 残らない・読み直しで 消えない・精算の 画面に 出る（12-18 SEIKYU-CARRY）
+  'seikyu-tsugi.spec.js',
   'haguruma-sheet-kakusu.spec.js',
   'appbar-single-row.spec.js',
   // ボタン・入力枠の 高さ＝字×2.75（select は WebKit だけ 高さが 違う・2026-12-13 司さん 11-19）
