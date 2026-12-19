@@ -40,6 +40,8 @@ export const WEBKIT_KUMI = [
   'zenkai-tsuzuki-shirase.spec.js',
   // CAND3b-B1 24時間を 過ぎても 業務中・同じ 便なら 続きから（12-19）
   'cand3b-b1-24h.spec.js',
+  // CAND3b-B2 落ちて 戻した 便は 終わった 時刻を 訊く（12-19）
+  'cand3b-b2-ochi.spec.js',
   'history-times.spec.js',
   // 請求先の 印が 次の 代行に 残らない・読み直しで 消えない・精算の 画面に 出る（12-18 SEIKYU-CARRY）
   'seikyu-tsugi.spec.js',
