@@ -133,6 +133,7 @@ const CORE_CODE_FILES = [
   '/js/kami-kumu.js',
   '/js/kami-hyou.js',
   '/js/kami-shukei.js',
+  '/js/kane-hi.js', // お金の 日ごと（集計の 画面・2026-12-20 U2a）
   '/js/kami-egaku.js',
   '/js/pdf-okuru.js',
   '/lib/font-slim.js',
