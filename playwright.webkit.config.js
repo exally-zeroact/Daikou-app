@@ -36,6 +36,8 @@ export const WEBKIT_KUMI = [
   'verup-ban.spec.js',
   'shuryo-tsuzukeru-okuru.spec.js',
   'okuru-sw-keiyu.spec.js',
+  // 事務所アプリは 入ったら 入力から（ホーム画面の アプリ・Safari の タブ 両方・12-22 司さん）
+  'jimusho-kidou-nyuryoku.spec.js',
   'soukou-hozon-ippai.spec.js',
   'zenkai-tsuzuki-shirase.spec.js',
   // CAND3b-B1 24時間を 過ぎても 業務中・同じ 便なら 続きから（12-19）
