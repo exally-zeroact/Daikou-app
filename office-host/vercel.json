@@ -82,11 +82,11 @@
     },
     {
       "source": "/js/kane-hi.js",
-      "destination": "https://daikou-app-test.vercel.app/js/kane-hi.js"
+      "destination": "https://daikou-app.vercel.app/js/kane-hi.js"
     },
     {
       "source": "/js/kyori-nen.js",
-      "destination": "https://daikou-app-test.vercel.app/js/kyori-nen.js"
+      "destination": "https://daikou-app.vercel.app/js/kyori-nen.js"
     },
     {
       "source": "/js/payroll-daily.js",
