@@ -38,6 +38,8 @@ export const WEBKIT_KUMI = [
   'okuru-sw-keiyu.spec.js',
   // 事務所アプリは 入ったら 入力から（ホーム画面の アプリ・Safari の タブ 両方・12-22 司さん）
   'jimusho-kidou-nyuryoku.spec.js',
+  // 入力の 乗車の 履歴は 基本 畳む・車の 一番下の ▲ で 畳む（details・summary の Safari の 動き・12-22 司さん）
+  'nyuryoku-jouha-tatamu.spec.js',
   'soukou-hozon-ippai.spec.js',
   'zenkai-tsuzuki-shirase.spec.js',
   // CAND3b-B1 24時間を 過ぎても 業務中・同じ 便なら 続きから（12-19）
