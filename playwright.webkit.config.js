@@ -121,6 +121,10 @@ export const WEBKIT_KUMI = [
   'shukei-kirikae-1gyou.spec.js',
   // 月次集計の 日ごとの 表の 左の 見出しが 折れない・日の 升目が はみ出さない（2026-10-23）
   'shukei-hi-midashi.spec.js',
+  // 新しい 版の SW が activate しても 住所の 置き場の 箱 jusho-f は 残る（12-21 J4b2）
+  'jusho-f-sw-nokoru.spec.js',
+  // 住所の 置き場を 画面に 繋ぐ（webdriver は 送らない・送りの 形・shadow の 住所＝off・12-21 J4c）
+  'jusho-tsunagu-j4c.spec.js',
 ];
 
 export default defineConfig({

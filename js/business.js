@@ -1,3 +1,4 @@
+/* global JushoTsunagu */
 // 業務管理スーパー機能（2026/05/01新規）
 // 1業務単位で総走行距離・実車総距離・売上・営業回数を集計
 // meter.js には触らず、Meter.getState() を読むだけ
@@ -10,7 +11,8 @@
 //   IIFE 本体 (function () { ... })() の構造は完全に無変更。外側の代入だけを env 両対応に拡張。
 //   browser context: const Business + window.Business 両方が同じ参照を指す (旧挙動と等価)
 //   Node test context: const Business + module.exports = Business で require 経由 load 可能
-const Business = (function () {
+// J4a（2026-12-21）RUN6：包みの 関数を 名で 持ち、動いて いる 字の hash を 端末が 取れる ように（本体は 1 byte 不変）
+const BusinessF = function () {
   // ─────────────────────────────────────────
   // 状態
   // ─────────────────────────────────────────
@@ -659,6 +661,13 @@ const Business = (function () {
       sp = null;
     }
     _stopSideCapture(press, sp);
+    // J4c v2 要件1：住所の 置き場の 答え（同期・字の 時だけ）。他は 全部 今の 道（落ちても 今の 道）
+    try {
+      const a = JushoTsunagu.pick(sp);
+      if (typeof a === 'string' && a) return a;
+    } catch (_) {
+      /* 今の 道 */
+    }
     if (sp) {
       const r = _chimeiAt(sp.lat, sp.lng);
       if (typeof dlog === 'function')
@@ -2159,6 +2168,14 @@ const Business = (function () {
     setTripCustomerNote,
     getTripCustomer,
     getState,
+    // J4c v2 要件2：住所の 置き場が 読む だけ（業務中か・便が 在るか・生の 位置の 写し）
+    jushoIdle: function () {
+      return {
+        active: !!state.active,
+        trip: !!state.current_trip,
+        raw: _lastRawGps ? { lat: _lastRawGps.lat, lng: _lastRawGps.lng, t: _lastRawGps.t } : null,
+      };
+    },
     getReport,
     save,
     onHozonShippai,
@@ -2214,7 +2231,9 @@ const Business = (function () {
     // ★現在地フリーズ根治 (2026-06-20): 位置源選定の純粋関数を公開 (ユニット試験 seam・read-only)
     _pickLiveAddrPos: _pickLiveAddrPos,
   };
-})();
+};
+const Business = BusinessF();
+Business.__src = BusinessF.toString();
 
 // ★設計変更宣言 (2026-05-15・Phase C): browser global expose + Node module.exports 両対応
 if (typeof window !== 'undefined') window.Business = Business;

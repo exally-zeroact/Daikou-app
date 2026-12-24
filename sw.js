@@ -32,7 +32,9 @@
 //   ★端末が どの版かは shindan.html の 一番上で 見る★（見立ての 1行）
 // ===========================================
 
-const CACHE_NAME = 'daikome-8c5a993';
+const CACHE_NAME = 'daikome-cc232e8';
+// J4b2 v4 要件1：住所の 置き場の 箱（js/jusho-tsunagu.js の CACHE と 同じ 字）。activate で 消さない
+const JUSHO_CACHE = 'jusho-f';
 // ★設計変更宣言 (2026-05-13): 47県データを固定名 cache に分離
 //   旧: アプリコード CACHE_NAME が hash で毎デプロイ更新 → 旧 cache 全削除 →
 //       47県データ (/data/roads-*.js) も全削除 → 全欠落・204MB 再 DL
@@ -125,6 +127,12 @@ const CORE_CODE_FILES = [
   '/js/meter.js',
   '/js/gps.js',
   '/js/business.js',
+  // J4c：住所の 置き場（index.html と 同じ 5本）
+  '/js/jusho-kotae.js',
+  '/js/jusho-tile.js',
+  '/js/jusho-io.js',
+  '/js/jusho-sochi.js',
+  '/js/jusho-tsunagu.js',
   '/js/uriage-uchiwake.js',
   '/js/kyori-nen.js',
   '/js/veh-registry.js',
@@ -287,6 +295,8 @@ self.addEventListener('activate', function (e) {
           // 保護対象: 新 CACHE_NAME と CACHE_NAME_ROADS は触らない
           if (oldName === CACHE_NAME) continue;
           if (oldName === CACHE_NAME_ROADS) continue;
+          // J4b2（12-21）：住所の 置き場の 箱は 版を 跨いで 残す（中身は file の sha で 分かれる・確かめは 読み戻しの 度）
+          if (oldName === JUSHO_CACHE) continue;
           // 旧 daikome-* prefix のみ migrate 対象 (他オリジン無関係 cache は触らない)
           if (oldName.indexOf('daikome-') !== 0) continue;
           try {
@@ -309,7 +319,7 @@ self.addEventListener('activate', function (e) {
         // migrate 後に旧 cache (CACHE_NAME / CACHE_NAME_ROADS 以外) を削除
         await Promise.all(
           keys
-            .filter((k) => k !== CACHE_NAME && k !== CACHE_NAME_ROADS)
+            .filter((k) => k !== CACHE_NAME && k !== CACHE_NAME_ROADS && k !== JUSHO_CACHE)
             .map((k) => caches.delete(k).catch(function () {}))
         );
       } catch (_) {

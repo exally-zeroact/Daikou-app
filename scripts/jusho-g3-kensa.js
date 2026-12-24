@@ -28,6 +28,7 @@ const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const Y = require(path.join(__dirname, 'jusho-ten-yomu.js'));
+const MICHI = require(path.join(__dirname, 'jusho-michi.js'));
 
 const PREFS = Array.from({ length: 47 }, (_, i) => String(i + 1).padStart(2, '0'));
 const DS = [4, 10, 15];
@@ -37,7 +38,16 @@ const HEAD_RE = /(?:^|[ /])(町|件数) (\d+)/;
 const MIN_RATE = 90000;
 const T0 = 1e12;
 const M = 111320;
-const G3V = 7;
+const G3V = 8; // 8＝端末の 在り表が kaku.bin（g3.kakuBin）
+// J3c-b1 v11b 要件2：g3.code＝この 6本（全部 同じ 木から）
+const CODE_PATHS = [
+  'js/business.js',
+  'js/data-registry.js',
+  'js/jusho-kotae.js',
+  'js/jusho-tile.js',
+  'js/jusho-sochi.js',
+  'js/jusho-io.js',
+];
 const NULL_CAP = 15000; // 紙 g3v7 要件4：タイルが 答えない 数は 15% まで（製品の 床）
 
 class Mon extends Error {
@@ -111,10 +121,12 @@ function simQ(B, s, D) {
 // ---------- 数える（要件3・4）----------
 const rate = (ok, n) => Math.floor((ok * 100000) / n);
 
-// o＝{sample, pre:[{s,D,q,sp}], F, J, TL, cands(q)→[{la,lo,t}]}
+// o＝{sample, pre:[{s,D,q,sp}], F, J, TL, S（jusho-sochi）, ready:{gi, prep}}
+// J3c-b1 v11b 要件3：主の 数え＝S.answer(sp, ready)（端末と 同じ 符号）。ok:false＝fail（県が 緑に なるには fail 0）
+//   OUT（家 そのものの 点を 抜く）は 測る だけ＝S.candsOf ＋ J.decide
 // PROD＝chimeiAt(sp) 丸めない（端末と 同じ）・dev＝NEW が null なら その 標本の PROD の 正否（紙 g3v7 要件2・3）
 function scorePref(o) {
-  const { sample, pre, F, J, TL } = o;
+  const { sample, pre, F, J, TL, S, ready } = o;
   // MAP：本番の 字 X → 標本で 一番 多い 本当の 町（同じ 数は 字の 小さい 方）
   const cnt = new Map();
   for (const s of sample) {
@@ -137,7 +149,8 @@ function scorePref(o) {
     MAP.set(X, bt);
   }
   const R = {};
-  for (const D of DS) R[D] = { n: 0, ni: 0, no: 0, p: 0, nni: 0, nno: 0, pn: 0, di: 0, dn: 0 };
+  for (const D of DS)
+    R[D] = { n: 0, ni: 0, no: 0, p: 0, nni: 0, nno: 0, pn: 0, di: 0, dn: 0, fail: 0, pf: 0 };
   for (const { s, D, q, sp } of pre) {
     const r = R[D];
     r.n++;
@@ -157,17 +170,31 @@ function scorePref(o) {
       r.p++;
       pOk = true;
     }
-    const cs = o.cands(q);
-    const di = J.decide(q, cs);
-    if (!di) {
+    const a = S.answer(sp, ready);
+    // J4b1 要件3（opt3）：箱で 篩った 答え＝篩わない 答え（違う 数は 0 で なければ 測れない）
+    if (a.ok) {
+      const ca = S.candsOf(ready, q, true);
+      const da = ca.ok ? J.decide(q, ca.pts) : null;
+      if ((da ? TL.shown(da.t) : null) !== a.town) r.pf++;
+    }
+    if (!a.ok) {
+      r.fail++;
       r.nni++;
       if (pOk) r.di++;
-    } else if (TL.shown(di.t) === s.t) {
+    } else if (a.town == null) {
+      r.nni++;
+      if (pOk) r.di++;
+    } else if (a.town === s.t) {
       r.ni++;
       r.di++;
     }
-    const co = cs.filter((x) => !(x.la === s.la && x.lo === s.lo));
-    const dn = J.decide(q, co);
+    const cs = S.candsOf(ready, q);
+    const dn = cs.ok
+      ? J.decide(
+          q,
+          cs.pts.filter((x) => !(x.la === s.la && x.lo === s.lo))
+        )
+      : null;
     if (!dn) {
       r.nno++;
       if (pOk) r.dn++;
@@ -187,10 +214,12 @@ function scorePref(o) {
     newNullIn: {},
     newNullOut: {},
     prodNull: {},
+    fail: {},
   };
   for (const D of DS) {
     const r = R[D];
     if (r.n !== n) throw new Mon(`D=${D} の 数が 標本と 違う（${r.n}≠${n}）`);
+    if (r.pf) throw new Mon(`D=${D} 箱で 篩った 答えが 篩わない 答えと ${r.pf} 件 違う`);
     if (r.pn * 100 > n)
       throw new Mon(`本番の 道が null の 数が 1% を 超えた（D=${D}: ${r.pn}/${n}）`);
     out.newIn[D] = rate(r.ni, n);
@@ -201,6 +230,7 @@ function scorePref(o) {
     out.newNullIn[D] = r.nni;
     out.newNullOut[D] = r.nno;
     out.prodNull[D] = r.pn;
+    out.fail[D] = r.fail;
   }
   return out;
 }
@@ -212,6 +242,7 @@ function passOf(p) {
     const b = p.devOut[D];
     const c = p.prod[D];
     if (!(a >= c && b >= c && a >= MIN_RATE && b >= MIN_RATE)) return false;
+    if (!p.fail || p.fail[D] !== 0) return false;
     if (p.newNullIn[D] * 100000 > NULL_CAP * p.n) return false;
     if (p.newNullOut[D] * 100000 > NULL_CAP * p.n) return false;
   }
@@ -260,7 +291,7 @@ function loadData(win, e, text, NN) {
 }
 
 // ---------- 子（県 1つ）----------
-function child(task) {
+async function child(task) {
   const P = task.P;
   const tmp = task.tmp;
   global.window = {};
@@ -270,10 +301,13 @@ function child(task) {
     throw new Mon('本番の business.js に __addressFormatter が 無い');
   const TL = require(path.join(tmp, 'js', 'jusho-tile.js'));
   const J = require(path.join(tmp, 'js', 'jusho-kotae.js'));
+  const S = require(path.join(tmp, 'js', 'jusho-sochi.js'));
+  if (!S || typeof S.answer !== 'function' || typeof S.prepGi !== 'function')
+    throw new Mon('木の jusho-sochi.js に answer／prepGi が 無い');
   const kb = fs.readFileSync(task.kaku);
-  if (sha256(kb) !== task.kakuSha) throw new Mon('kaku.json が 途中で 変わった');
-  const gi = TL.gridIndex(JSON.parse(kb.toString('utf8')));
-  if (!gi) throw new Mon('kaku.json が 読めない');
+  if (sha256(kb) !== task.kakuSha) throw new Mon('kaku.bin が 途中で 変わった');
+  const gi = TL.giBin(new Uint8Array(kb));
+  if (!gi) throw new Mon('kaku.bin が 読めない');
   const ten = Y.readTenFile(path.join(task.ten, `ten-${P}.json`));
   if (ten.sha256 !== task.tenSha) throw new Mon(`ten-${P} が 途中で 変わった`);
   const sample = sampleOf(ten);
@@ -288,7 +322,7 @@ function child(task) {
       const q = z ? z.q : null;
       pre.push({ s, D, q, sp: z ? z.sp : null });
       if (q)
-        for (const p of TL.need(gi, q))
+        for (const p of S.need(gi, q))
           if (!Ls.has(p)) {
             Ls.add(p);
             L.push(p);
@@ -303,42 +337,24 @@ function child(task) {
         if (!fs.existsSync(f)) throw new Mon(`データが 無い: ${e.path}`);
         items[e.path] = loadData(global.window, e, fs.readFileSync(f, 'utf8'), p);
       }
-  // NEW の タイル（同じ L）
-  const hdrs = {};
-  const bufs = {};
+  // NEW の タイル（同じ L）＝端末の 道（J4b1 要件5：prepGi・頭は [0,len)・葉は leafRange で 切る）。1つでも 読めない＝測れない
+  const nodeIo = {
+    inflate: async (u) => new Uint8Array(zlib.inflateRawSync(u)),
+    sha256: async (u) => sha256(u),
+  };
+  const tl = {};
   for (const p of L) {
     const f = path.join(task.tiles, `tile-${p}.dkjt`);
     if (!fs.existsSync(f)) throw new Mon(`タイルが 無い: tile-${p}.dkjt`);
-    const b = new Uint8Array(fs.readFileSync(f));
-    const h = TL.parseHeader(b);
-    if (!h) throw new Mon(`タイルの 頭が 読めない: tile-${p}.dkjt`);
-    hdrs[p] = h;
-    bufs[p] = b;
+    tl[p] = new Uint8Array(fs.readFileSync(f));
   }
-  const lc = new Map();
-  const leaf = (p, li) => {
-    const k = p + '_' + li;
-    let v = lc.get(k);
-    if (v) return v;
-    const h = hdrs[p];
-    const Lf = h.leaves[li];
-    const d = TL.decodeLeaf(h, li, bufs[p].subarray(h.base + Lf[5], h.base + Lf[5] + Lf[6]), (u) =>
-      zlib.inflateRawSync(u)
+  const tag = { set: task.kakuSha.slice(0, 16), gen: 1 };
+  const ld = await MICHI.loadAll(S, TL, nodeIo, tag, new Uint8Array(kb), task.kakuSha, tl);
+  if (!ld.ok)
+    throw new Mon(
+      `タイルが 読めない（${ld.why}）: ${ld.p ? `tile-${ld.p}.dkjt` : 'kaku.bin'}${ld.li != null ? ` 葉 ${ld.li}` : ''}`
     );
-    if (!d) throw new Mon(`葉が 読めない: ${k}`);
-    v = [];
-    for (let i = 0; i < d.la.length; i++) v.push({ la: d.la[i], lo: d.lo[i], t: h.towns[d.t[i]] });
-    lc.set(k, v);
-    return v;
-  };
-  const cands = (q) => {
-    if (!TL.usable(gi, q, hdrs)) throw new Mon(`タイルが 使えない（sha／欠け）: ${q.la},${q.lo}`);
-    const r = [];
-    for (const p of TL.need(gi, q))
-      for (const li of TL.leavesFor(hdrs[p], q)) for (const x of leaf(p, li)) r.push(x);
-    return r;
-  };
-  const sc = scorePref({ sample, pre, F, J, TL, cands });
+  const sc = scorePref({ sample, pre, F, J, TL, S, ready: ld.ready });
   return { P, ok: true, ...sc, loadOrder: L, items };
 }
 
@@ -431,7 +447,7 @@ function checkG3(g3, prefs) {
       for (const D of DS)
         if (!p[k] || !isInt(p[k][D]) || p[k][D] < 0 || p[k][D] > 100000)
           throw new Mon(`率が 0〜100000 の 整数で ない: ${P} ${k} ${D}`);
-    for (const k of ['newNullIn', 'newNullOut', 'prodNull'])
+    for (const k of ['newNullIn', 'newNullOut', 'prodNull', 'fail'])
       for (const D of DS)
         if (!p[k] || !isInt(p[k][D]) || p[k][D] < 0 || p[k][D] > p.n)
           throw new Mon(`数が 0〜n の 整数で ない: ${P} ${k} ${D}`);
@@ -490,7 +506,6 @@ async function main(argv, opts) {
   const op = opts || {};
   const o = args(argv);
   const repo = op.repo || ROOT;
-  const wt = op.wt || ROOT;
   const prefs = op.prefs || PREFS;
   if (!o.tiles || !o.ten || !o.g3out) throw new Mon('--tiles・--ten・--g3out は 要る');
   if (!!o.honban === !!o.cand) throw new Mon('--honban か --cand の どちらか 1つ');
@@ -506,18 +521,28 @@ async function main(argv, opts) {
   // 本番の 木
   let honban;
   let cand = null;
-  if (o.honban) honban = checkHonban(repo, o.honban);
-  else {
+  let tree;
+  if (o.honban) {
+    honban = checkHonban(repo, o.honban);
+    // J3c-b1 v11b 要件2：--honban の 時の 木＝HEAD（HEAD＝honban/main も 要る）
+    tree = String(git(repo, ['rev-parse', '--verify', 'HEAD'])).trim();
+    if (tree !== honban)
+      throw new Mon(`HEAD ${tree} ≠ honban/main ${honban}（--honban は 本番の 頭で 動かす）`);
+  } else {
     cand = checkCand(repo, o.cand);
     git(repo, ['fetch', '-q', 'honban', 'main']);
     honban = String(git(repo, ['rev-parse', '--verify', 'honban/main'])).trim();
   }
-  const tree = cand || honban;
+  if (cand) tree = cand;
   // ten・在り表・タイルの sha（[X2]）
   const kakuF = path.join(tiles, 'kaku.json');
   if (!fs.existsSync(kakuF)) throw new Mon('kaku.json が 無い');
   const kakuBuf = fs.readFileSync(kakuF);
   const kakuSha = sha256(kakuBuf);
+  const binF = path.join(tiles, 'kaku.bin');
+  if (!fs.existsSync(binF)) throw new Mon('kaku.bin が 無い');
+  const binBuf = fs.readFileSync(binF);
+  const binSha = sha256(binBuf);
   let kaku;
   try {
     kaku = JSON.parse(kakuBuf.toString('utf8'));
@@ -547,11 +572,25 @@ async function main(argv, opts) {
       fs.writeFileSync(path.join(tmp, p), buf);
       code[p] = sha256(buf);
     };
-    put('js/business.js', show(repo, tree, 'js/business.js'));
-    const regBuf = show(repo, tree, 'js/data-registry.js');
-    put('js/data-registry.js', regBuf);
-    for (const p of ['js/jusho-kotae.js', 'js/jusho-tile.js'])
-      put(p, cand ? show(repo, cand, p) : fs.readFileSync(path.join(wt, p)));
+    // J3c-b1 v11b 要件2：符号は 全部 1つの 木から（作業木は 読まない）
+    const srcs = {};
+    for (const p of CODE_PATHS) {
+      const b = show(repo, tree, p);
+      put(p, b);
+      srcs[p] = b.toString('utf8');
+    }
+    const regBuf = Buffer.from(srcs['js/data-registry.js'], 'utf8');
+    const RUN = await import(
+      require('url').pathToFileURL(path.join(__dirname, 'jusho-run.mjs')).href
+    );
+    const run = RUN.runOfSrcs({
+      registry: srcs['js/data-registry.js'],
+      business: srcs['js/business.js'],
+      kotae: srcs['js/jusho-kotae.js'],
+      tile: srcs['js/jusho-tile.js'],
+      sochi: srcs['js/jusho-sochi.js'],
+      io: srcs['js/jusho-io.js'],
+    });
     const files = filesOf(regBuf.toString('utf8'));
     const fileSha = {};
     for (const NN of Object.keys(files))
@@ -561,6 +600,27 @@ async function main(argv, opts) {
         fs.writeFileSync(path.join(tmp, e.path), b);
         fileSha[e.path] = sha256(b);
       }
+    // J4b1 要件5：一式ごとに 端末の 在り表（kaku.bin を giBin）＝JSON.parse の 引き（gridIndex）を 全部の 枡で
+    {
+      const TLt = require(path.join(tmp, 'js', 'jusho-tile.js'));
+      if (typeof TLt.giBin !== 'function') throw new Mon('木の jusho-tile.js に giBin が 無い');
+      const ga = TLt.gridIndex(kaku);
+      const gb = TLt.giBin(new Uint8Array(binBuf));
+      if (!ga) throw new Mon('kaku.json が 読めない（gridIndex）');
+      if (!gb) throw new Mon('kaku.bin が 読めない（giBin）');
+      if (JSON.stringify(ga.srcs) !== JSON.stringify(gb.srcs))
+        throw new Mon('kaku.bin の srcs が kaku.json と 違う');
+      let nd = 0;
+      for (const [k, v] of ga.m) {
+        const w = gb.m.get(k);
+        if (!w || w.length !== v.length || w.some((x, i) => x !== v[i])) nd++;
+      }
+      if (nd || gb.size !== ga.m.size)
+        throw new Mon(`kaku.bin が kaku.json と ${nd} 枡 違う（${gb.size}／${ga.m.size}）`);
+      // 12-22 紙B T1：組の 数＝JSON の 県の 並びの 違う 物の 数
+      const nc = new Set(kaku.cells.map((c) => JSON.stringify(c[2]))).size;
+      if (gb.combos !== nc) throw new Mon(`kaku.bin の 組 ${gb.combos} が JSON の ${nc} と 違う`);
+    }
     // 子
     const t0 = Date.now();
     const queue = [...prefs];
@@ -574,8 +634,8 @@ async function main(argv, opts) {
           tiles,
           ten: path.resolve(o.ten),
           tenSha: tenShas[P],
-          kaku: kakuF,
-          kakuSha,
+          kaku: binF,
+          kakuSha: binSha,
           files,
         });
         res[P] = r;
@@ -601,9 +661,12 @@ async function main(argv, opts) {
       mode,
       honban,
       cand,
+      tree,
+      run,
       ten: tenShas,
       tiles: tileShas,
       kaku: kakuSha,
+      kakuBin: binSha,
       code,
       files: filesOut,
       prefs: {},
@@ -620,6 +683,7 @@ async function main(argv, opts) {
         newNullIn: r.newNullIn,
         newNullOut: r.newNullOut,
         prodNull: r.prodNull,
+        fail: r.fail,
         loadOrder: r.loadOrder,
       };
       p.pass = passOf(p);
@@ -642,13 +706,18 @@ async function main(argv, opts) {
 if (require.main === module) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--child') {
-    try {
-      process.stdout.write(JSON.stringify(child(JSON.parse(argv[1]))) + '\n');
-      process.exit(0);
-    } catch (e) {
-      console.error(`✗ G3 子: ${e && e.message}`);
-      process.exit(3);
-    }
+    Promise.resolve()
+      .then(() => child(JSON.parse(argv[1])))
+      .then(
+        (r) => {
+          process.stdout.write(JSON.stringify(r) + '\n');
+          process.exit(0);
+        },
+        (e) => {
+          console.error(`✗ G3 子: ${e && e.message}`);
+          process.exit(3);
+        }
+      );
   } else {
     main(argv).then(
       (c) => process.exit(c),

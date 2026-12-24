@@ -12,11 +12,15 @@
 /* global module, require */
 (function (root, factory) {
   'use strict';
+  let api;
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = factory(require('./jusho-kotae.js'));
+    api = factory(require('./jusho-kotae.js'));
+    module.exports = api;
   } else {
-    root.JushoTile = factory(root.JushoKotae);
+    api = factory(root.JushoKotae);
+    root.JushoTile = api;
   }
+  api.__src = factory.toString(); // J3c-b1 RUN の 部品
 })(typeof self !== 'undefined' ? self : this, function (J) {
   'use strict';
 
@@ -36,6 +40,23 @@
     if (typeof TextDecoder !== 'undefined')
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return Buffer.from(bytes).toString('utf8');
+  }
+
+  // J4a（daikome_j4b1_v4 要件1）：先頭 12バイト → 頭の 終わり（12＋hl）。hl は 1MB まで・違えば null
+  //   meta.hdr（jusho-ban の makeMeta）と 端末の Range GET が 同じ この 関数で 長さを 決める
+  const HDR_MAX = 1048576;
+  function hdrEnd(first12) {
+    try {
+      const b = first12 instanceof Uint8Array ? first12 : new Uint8Array(first12);
+      if (b.length < 12) return null;
+      for (let i = 0; i < 4; i++) if (b[i] !== MAGIC[i]) return null;
+      if (u32(b, 4) !== 1) return null;
+      const hl = u32(b, 8);
+      if (!isInt(hl) || hl < 1 || hl > HDR_MAX) return null;
+      return 12 + hl;
+    } catch (e) {
+      return null;
+    }
   }
 
   // buf＝ファイル 全部か 先頭（頭まで 在れば よい）。返り＝頭（base＝塊の 始まりの 位置 を 足す）か null
@@ -123,9 +144,11 @@
     return [q.la - R80, q.la + R80, q.lo - d, q.lo + d];
   }
 
-  // 箱に 掛かる 葉の 番号
+  // 箱に 掛かる 葉の 番号（J4b1 要件2：箱で 引く leavesBox・leavesFor は その 包み）
   function leavesFor(hdr, q) {
-    const B = boxOf(q);
+    return leavesBox(hdr, boxOf(q));
+  }
+  function leavesBox(hdr, B) {
     if (!B || !hdr) return [];
     const out = [];
     for (let i = 0; i < hdr.leaves.length; i++) {
@@ -133,6 +156,13 @@
       if (L[0] <= B[1] && L[1] >= B[0] && L[2] <= B[3] && L[3] >= B[2]) out.push(i);
     }
     return out;
+  }
+
+  // 葉 i の 置き場の 中の 位置 [始め, 長さ]（端末の Range GET）。読めない → null
+  function leafRange(hdr, i) {
+    if (!hdr || !isInt(i) || i < 0 || i >= hdr.leaves.length || !isInt(hdr.base)) return null;
+    const L = hdr.leaves[i];
+    return [hdr.base + L[5], L[6]];
   }
 
   // 在り表（kaku.json）→ 引きの 表。cells＝[[la1000, lo1000, [県…]]]
@@ -143,9 +173,69 @@
     return { srcs: grid.srcs || {}, m };
   }
 
-  // 箱に 掛かる 枡の 県（小さい 順）
+  // S1b v5A（2026-12-22・紙 daikome_s1b_v5A_app）：詰めた 在り表 kaku.bin を そのまま 引く（枡ごとの 字・配列・並べ替えを 作らない＝読みの 山を 無くす）
+  //   形は 作る 側（build-jusho-kaku の packKaku）の 頭の 説明の 通り。少しでも 違う → null。返り＝{srcs, m:{get('a,o')}}（gridIndex と 同じ 引き方）
+  const LE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+  const KMAGIC = [0x44, 0x4b, 0x4b, 0x31]; // "DKK1"
+  function binHead(h) {
+    if (!h || !h.srcs || typeof h.srcs !== 'object' || Array.isArray(h.srcs)) return false;
+    for (const k of Object.keys(h.srcs)) if (typeof h.srcs[k] !== 'string') return false;
+    if (!Array.isArray(h.combos)) return false;
+    for (const ps of h.combos) {
+      if (!Array.isArray(ps) || !ps.length) return false;
+      for (const p of ps) if (typeof p !== 'string' || !/^\d\d$/.test(p)) return false;
+    }
+    return true;
+  }
+  function binOrder(K, I, nc) {
+    let prev = -1;
+    for (let i = 0; i < K.length; i++) {
+      if (K[i] <= prev || I[i] >= nc) return false;
+      prev = K[i];
+    }
+    return true;
+  }
+  function giBin(u8) {
+    try {
+      if (!LE) return null;
+      let b = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+      if (b.length < 12) return null;
+      for (let i = 0; i < 4; i++) if (b[i] !== KMAGIC[i]) return null;
+      const hl = u32(b, 4);
+      const n = u32(b, 8);
+      if (hl % 4 || 12 + hl + n * 6 !== b.length) return null;
+      if (b.byteOffset % 4) b = new Uint8Array(b); // 4 の 倍数で ない 所から 始まる → 写してから
+      const h = JSON.parse(utf8(b.subarray(12, 12 + hl)));
+      if (!binHead(h)) return null;
+      const combos = h.combos;
+      const K = new Int32Array(b.buffer, b.byteOffset + 12 + hl, n);
+      const I = new Uint16Array(b.buffer, b.byteOffset + 12 + hl + n * 4, n);
+      if (!binOrder(K, I, combos.length)) return null;
+      const get = function (key) {
+        const m = /^(\d+),(\d+)$/.exec(String(key));
+        if (!m || +m[1] > 32767 || +m[2] > 65535) return void 0;
+        const want = +m[1] * K16 + +m[2];
+        let lo = 0;
+        let hi = n - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (K[mid] === want) return combos[I[mid]];
+          if (K[mid] < want) lo = mid + 1;
+          else hi = mid - 1;
+        }
+        return void 0;
+      };
+      return { srcs: h.srcs, m: { get: get }, size: n, combos: combos.length, bytes: n * 6 };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // 箱に 掛かる 枡の 県（小さい 順）。need(gi,q)＝needBox(gi, boxOf(q))
   function need(gi, q) {
-    const B = boxOf(q);
+    return needBox(gi, boxOf(q));
+  }
+  function needBox(gi, B) {
     if (!B || !gi) return [];
     const s = new Set();
     for (let a = Math.floor(B[0] / 1000); a <= Math.floor(B[1] / 1000); a++)
@@ -172,5 +262,21 @@
     return t.startsWith('M:') ? t.slice(2) : t;
   }
 
-  return { v: 1, parseHeader, decodeLeaf, boxOf, leavesFor, gridIndex, need, usable, shown };
+  return {
+    v: 1,
+    HDR_MAX,
+    hdrEnd,
+    parseHeader,
+    decodeLeaf,
+    boxOf,
+    leavesFor,
+    gridIndex,
+    giBin,
+    needBox,
+    leavesBox,
+    leafRange,
+    need,
+    usable,
+    shown,
+  };
 });
