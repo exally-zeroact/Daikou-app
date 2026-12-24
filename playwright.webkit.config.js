@@ -125,6 +125,8 @@ export const WEBKIT_KUMI = [
   'jusho-f-sw-nokoru.spec.js',
   // 住所の 置き場を 画面に 繋ぐ（webdriver は 送らない・送りの 形・shadow の 住所＝off・12-21 J4c）
   'jusho-tsunagu-j4c.spec.js',
+  // 不具合の 知らせに 人・会社を たどれる物が 載らない（誤りと 記録の 形が Safari で 違う・12-25 SENTRY-HERASU）
+  'sentry-herasu.spec.js',
 ];
 
 export default defineConfig({
