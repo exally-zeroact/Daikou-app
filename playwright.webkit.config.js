@@ -127,6 +127,8 @@ export const WEBKIT_KUMI = [
   'jusho-tsunagu-j4c.spec.js',
   // 不具合の 知らせに 人・会社を たどれる物が 載らない（誤りと 記録の 形が Safari で 違う・12-25 SENTRY-HERASU）
   'sentry-herasu.spec.js',
+  // 運営画面の 再設定の リンクで 変わるのは 本人の パスワードだけ（リンクは iPhone の メールから 開く・12-26）
+  'admin-pwreset.spec.js',
 ];
 
 export default defineConfig({
