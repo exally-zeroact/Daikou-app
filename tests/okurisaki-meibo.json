@@ -48,7 +48,6 @@
       "tests/e2e/nyuryoku-hidate-mikire.spec.js",
       "tests/e2e/rireki-naoseru-sono-hi.spec.js",
       "tests/e2e/rireki-naoshi-seikyusaki-hyouji.spec.js",
-      "tests/e2e/rireki-seikyusaki-kaku.spec.js",
       "tests/e2e/rireki-seikyusaki-narabi.spec.js",
       "tests/e2e/seikyu-tsugi.spec.js",
       "tests/e2e/sentry-herasu.spec.js",
@@ -153,7 +152,6 @@
       "tests/e2e/nyuryoku-hidate-mikire.spec.js",
       "tests/e2e/rireki-naoseru-sono-hi.spec.js",
       "tests/e2e/rireki-naoshi-seikyusaki-hyouji.spec.js",
-      "tests/e2e/rireki-seikyusaki-kaku.spec.js",
       "tests/e2e/rireki-seikyusaki-narabi.spec.js",
       "tests/e2e/seikyu-tsugi.spec.js",
       "tests/e2e/sentry-herasu.spec.js",
@@ -401,7 +399,6 @@
     "riyuu": "ダイコメ 自分の 配信先（本番・テスト線）",
     "file": [
       "dashboard.html",
-      "js/dk-config.js",
       "scripts/dk-hosts.mjs",
       "tests/e2e/ban-honban-to-kakanai.spec.js",
       "tests/e2e/jimusho-haishin-todoku.spec.js",
@@ -457,7 +454,6 @@
     "riyuu": "ダイコメ 自分の 配信先（本番・テスト線）",
     "file": [
       "dashboard.html",
-      "js/dk-config.js",
       "scripts/dk-hosts.mjs",
       "supabase/functions/dk-register-company/index.ts",
       "tests/e2e/ban-honban-to-kakanai.spec.js",
@@ -473,27 +469,27 @@
       "dashboard.html",
       "index.html",
       "js/debug-config.js",
+      "js/dk-config.js",
       "scripts/dk-hosts.mjs",
       "tests/e2e/ban-honban-to-kakanai.spec.js",
       "tests/unit/check-hosts-eyes.test.js",
       "tests/unit/debug-config-toggle.test.js",
       "tests/unit/dk-config-app-base-host.test.js",
       "tests/unit/dk-hosts-pairing.test.js",
-      "tests/unit/office-qr-side-guard.test.js",
-      "tests/unit/test-band.test.js"
+      "tests/unit/office-qr-side-guard.test.js"
     ]
   },
   "daikou-seikyu-test.vercel.app": {
+    "riyuu": "ダイコメ 自分の 配信先（本番・テスト線）",
+    "file": ["scripts/check-parity.mjs", "tests/unit/seikyu-link-pointer.test.js"]
+  },
+  "daikou-seikyu.vercel.app": {
     "riyuu": "ダイコメ 自分の 配信先（本番・テスト線）",
     "file": [
       "js/dk-config.js",
       "scripts/check-parity.mjs",
       "tests/unit/seikyu-link-pointer.test.js"
     ]
-  },
-  "daikou-seikyu.vercel.app": {
-    "riyuu": "ダイコメ 自分の 配信先（本番・テスト線）",
-    "file": ["scripts/check-parity.mjs", "tests/unit/seikyu-link-pointer.test.js"]
   },
   "data.address-br.digital.go.jp": {
     "riyuu": "地図の 材料の 取り元・出典の リンク（道具と 出典の 紙）",
@@ -596,12 +592,13 @@
       "shutten.html",
       "sub.html",
       "terms.html",
-      "test-dashboard.html"
+      "test-dashboard.html",
+      "tests/e2e/toast-seki.spec.js"
     ]
   },
   "fonts.gstatic.com": {
     "riyuu": "画面の 字の 書体（Google Fonts）",
-    "file": ["tests/e2e/gyoumuchu-btn.spec.js"]
+    "file": ["tests/e2e/gyoumuchu-btn.spec.js", "tests/e2e/toast-seki.spec.js"]
   },
   "for...in": {
     "riyuu": "住所ではない（ファイル名・変数・CSS の 名前が 同じ 形に 見える だけ）",
@@ -645,14 +642,7 @@
   "github.com": {
     "riyuu": "地図の 材料を 取る 道具の 名乗りの 連絡先、または 出典の リンク",
     "file": [
-      "scripts/bundle-utils.js",
-      "scripts/fetch-address-data.js",
       "scripts/fetch-dem-tiles.js",
-      "scripts/fetch-hazard-data.js",
-      "scripts/fetch-liquefaction.js",
-      "scripts/fetch-real-data.js",
-      "scripts/fetch-road-attrs.js",
-      "scripts/fetch-road-tile-hazard.js",
       "scripts/kinshi-commit-msg.mjs",
       "vendor/fontkit.umd.min.js",
       "vendor/pdf-lib.min.js"
@@ -673,7 +663,6 @@
   "jusho.cache": {
     "riyuu": "住所ではない（ファイル名・変数・CSS の 名前が 同じ 形に 見える だけ）",
     "file": [
-      ".github/s1/route.mjs",
       "js/jusho-tsunagu.js",
       "tests/e2e/jusho-f-sw-nokoru.spec.js",
       "tests/unit/jusho-tsunagu-j4b2.test.js"
@@ -686,9 +675,6 @@
   "khawdrnvssdenumbiwfg.supabase.co": {
     "riyuu": "テスト線の 倉庫（Supabase）",
     "file": [
-      ".github/s1/meta.mjs",
-      ".github/s1/route.mjs",
-      "js/dk-config.js",
       "scripts/check-hosts.mjs",
       "scripts/jusho-ban.mjs",
       "tests/fixtures/jusho-kazu-nise.mjs",
@@ -780,9 +766,17 @@
     "riyuu": "地図の 材料の 取り元・出典の リンク（道具と 出典の 紙）",
     "file": ["scripts/build-bundle-coastline-jp.js"]
   },
-  "oshu.sh": {
-    "riyuu": "住所ではない（ファイル名・変数・CSS の 名前が 同じ 形に 見える だけ）",
-    "file": ["tests/unit/jusho-mon.test.js"]
+  "outlook.com": {
+    "riyuu": "地図の 材料を 取る 道具が 名乗る 連絡先の 字（送り先ではない）",
+    "file": [
+      "scripts/bundle-utils.js",
+      "scripts/fetch-address-data.js",
+      "scripts/fetch-hazard-data.js",
+      "scripts/fetch-liquefaction.js",
+      "scripts/fetch-real-data.js",
+      "scripts/fetch-road-attrs.js",
+      "scripts/fetch-road-tile-hazard.js"
+    ]
   },
   "overpass-api.de": {
     "riyuu": "地図の 材料の 取り元・出典の リンク（道具と 出典の 紙）",
@@ -894,6 +888,7 @@
   "tnfwipbgfgjaymlszeid.supabase.co": {
     "riyuu": "本番の 倉庫（Supabase）",
     "file": [
+      "js/dk-config.js",
       "scripts/check-hosts.mjs",
       "scripts/jusho-ban.mjs",
       "tests/unit/dk-config-app-base-host.test.js"
