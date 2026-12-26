@@ -129,6 +129,8 @@ export const WEBKIT_KUMI = [
   'sentry-herasu.spec.js',
   // 運営画面の 再設定の リンクで 変わるのは 本人の パスワードだけ（リンクは iPhone の メールから 開く・12-26）
   'admin-pwreset.spec.js',
+  // 横の 割増の釦＝格子の 置き場所と 高さの 計算が iPhone でも 同じで、本物の 指で 押せる
+  'yoko-warimashi.spec.js',
 ];
 
 export default defineConfig({
