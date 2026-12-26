@@ -113,8 +113,10 @@
         t.style.textAlign = '';
         t.style.fontSize = '';
         t.style.lineHeight = '';
+        t.style.padding = '';
         t.textContent = msg;
         t.classList.add('show');
+        if (window._obiOku) window._obiOku(); // 出した瞬間に決まった席へ
         if (_toastTimer) clearTimeout(_toastTimer);
         _toastTimer = setTimeout(() => {
           t.classList.remove('show');
@@ -127,9 +129,11 @@
         t.style.whiteSpace = 'pre-line';
         t.style.textAlign = 'left';
         t.style.fontSize = '13px';
-        t.style.lineHeight = '1.8';
+        t.style.lineHeight = '1.4';
+        t.style.padding = '8px 12px';
         t.textContent = msg;
         t.classList.add('show');
+        if (window._obiOku) window._obiOku(); // 出した瞬間に決まった席へ
         if (_toastTimer) clearTimeout(_toastTimer); // ★共有タイマー(重なり時の途中消え防止・対立監査P1)★
         _toastTimer = setTimeout(() => {
           t.classList.remove('show');
@@ -137,6 +141,7 @@
           t.style.textAlign = '';
           t.style.fontSize = '';
           t.style.lineHeight = '';
+          t.style.padding = '';
         }, 5000);
       }
 
@@ -179,7 +184,7 @@
         // ★割増バッジが青バーに加わる分・バーを少し詰めて1段を死守(2026-06-20)★
         if (appbar) appbar.classList.add('appbar--surcharge');
         // デフォルトOFF：グレー、押してON：赤。★ON/OFFは色で示し文字は「割増」のみ(青バー1段死守・2026-06-20)★
-        badge.style.background = surchargeOn ? '#FF3B30' : '#8E8E93';
+        badge.style.background = surchargeOn ? '#b3261e' : '#8E8E93';
         document.getElementById('surchargeLabel').textContent = '割増';
       }
 

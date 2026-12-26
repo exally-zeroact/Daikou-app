@@ -129,8 +129,14 @@ export const WEBKIT_KUMI = [
   'sentry-herasu.spec.js',
   // 運営画面の 再設定の リンクで 変わるのは 本人の パスワードだけ（リンクは iPhone の メールから 開く・12-26）
   'admin-pwreset.spec.js',
+  // メーターの 警告の 帯の 席＝日時・料金・釦に 被らない（字の 幅が WebKit で 変わる・2026-12-26 検算で WebKit 0本と 分かった）
+  'obi-seki.spec.js',
+  // 短い知らせの 席＝料金・釦に 被らない／隠れた［✕］に 本物の 指が 届かない（iPhone の 字の 幅と 押しで 確かめる）
+  'toast-seki.spec.js',
   // 横の 割増の釦＝格子の 置き場所と 高さの 計算が iPhone でも 同じで、本物の 指で 押せる
   'yoko-warimashi.spec.js',
+  // 「戻せませんでした」の 知らせの 席＝float の 回り込みと 格子の 段の 高さが iPhone でも 同じ
+  'modosenai-seki.spec.js',
 ];
 
 export default defineConfig({

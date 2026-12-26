@@ -96,7 +96,7 @@
             var obdDriving = window.OBD_DRIVE_DISTANCE === true && sp.valid;
             if (sourceEl) {
               sourceEl.textContent = obdDriving ? '🟢 OBD (車輪速度)' : '📡 GPS';
-              sourceEl.style.color = obdDriving ? '#34c759' : '#007aff';
+              sourceEl.style.color = obdDriving ? '#2e7d54' : '#0a5fd0';
             }
             // ★青バーチップ: 接続状態は #obdDot の色だけで示す (緑=接続済 / 半透明白=未接続)★
             //   ラベルは常に「OBD」固定 (速度はメーター本体に表示・ここでは重複させない)。
@@ -202,6 +202,8 @@
               var _ab = document.getElementById('appbar');
               var _shita = _ab ? Math.round(_ab.getBoundingClientRect().bottom) : 0;
               reconBar.style.top = (_shita > 0 ? _shita : 0) + 'px';
+              // 代行中・精算では日時と料金に被るので、すぐ後に決まった席へ置く（METER-AN1 P5a）
+              if (window._obiOku) window._obiOku();
             }
             // ★帯を すぐ 書き直せる ように 外へ 出す★ 2026-09-08
             window._obdBarKakinaosu = window._obdBarKakinaosu || function () {};
@@ -230,8 +232,8 @@
                     ? '⏳ OBD 待ち'
                     : '🔌 OBDを接続';
                 bizObd.style.background = '#fff';
-                bizObd.style.borderColor = '#0040dd';
-                bizObd.style.color = '#0040dd';
+                bizObd.style.borderColor = '#c9d6e6';
+                bizObd.style.color = '#0a5fd0';
               }
             }
 

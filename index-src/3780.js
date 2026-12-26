@@ -1,3 +1,35 @@
+      function _renderInvoiceModal() {
+        const list = _invoiceCustomers();
+        const cur =
+          (window.Business && Business.getTripCustomer && Business.getTripCustomer()) || null;
+        const el = document.getElementById('invoiceModalItems');
+        let html = '';
+        if (!list.length) {
+          html =
+            '<div class="modal-item" style="justify-content:center;color:#4f5866">' +
+            '請求書の会社が登録されていません<br>（会社の管理画面から登録してください）' +
+            '</div>';
+        } else {
+          // ★番号で なく 会社の id で 選ぶ★（K7：読み直しで 並びが 動いても 取り違えない）
+          html = list
+            .map(
+              (c) =>
+                `<div class="modal-item" onclick="pickInvoiceCustomer(${JSON.stringify(String(c.customer_id)).replace(/"/g, '&quot;')})">
+      <span class="modal-item-name">${c.name}</span>
+      <span class="modal-item-price modal-item-sentaku">${cur && cur.customer_id === c.customer_id ? '選択中' : ''}</span>
+    </div>`
+            )
+            .join('');
+        }
+        // 現金に戻す(選び間違えたとき)
+        if (cur) {
+          html +=
+            '<div class="modal-item" onclick="clearInvoiceCustomer()">' +
+            '<span class="modal-item-name">現金にもどす</span>' +
+            '<span class="modal-item-price"></span></div>';
+        }
+        el.innerHTML = html;
+      }
       function closeInvoiceModal() {
         document.getElementById('invoiceModalOverlay').classList.remove('show');
       }
@@ -54,7 +86,7 @@
               i +
               ')"><span class="modal-item-name">' +
               String(g).replace(/[<>&]/g, '') +
-              '</span><span class="modal-item-price">' +
+              '</span><span class="modal-item-price modal-item-sentaku">' +
               (now === g ? '選択中' : '') +
               '</span></div>'
           )
@@ -133,10 +165,10 @@
             if (c && Array.isArray(c.note_groups) && c.note_groups.length) {
               const n = String(cur.customer_note || '').replace(/[<>&]/g, '');
               noteHtml = n
-                ? '<span onclick="reopenNoteGroup()" style="margin-left:8px;color:#007aff;font-weight:700;">' +
+                ? '<span onclick="reopenNoteGroup()" style="margin-left:8px;color:#0a5fd0;font-weight:700;">' +
                   n +
                   '</span>'
-                : '<span onclick="reopenNoteGroup()" style="margin-left:8px;color:#ff3b30;font-weight:700;">誰？</span>';
+                : '<span onclick="reopenNoteGroup()" style="margin-left:8px;color:#b3261e;font-weight:700;">誰？</span>';
             }
           } catch (_) {
             /* ignore */
@@ -223,6 +255,7 @@
         // ★CAND3b-A★ 走行中で 後に 回した 持ち越しの 確認を ここで 訊く
         if (typeof _carryOverAtodeKiku === 'function') _carryOverAtodeKiku();
         if (_rb) _rb.classList.remove('show');
+        document.getElementById('modosenaiShiraseHokan').textContent = '';
         try {
           FB.setIdle();
         } catch (_) {}
@@ -238,87 +271,3 @@
         if (typeof showToast === 'function') showToast('代行を取消しました');
       }
 
-      // ─── 画面切替 ───
-      // 2026/05/01 仕様：画面ごとに表示するボタンを show クラスで制御
-      //   業務未開始(businessStart) : 専用画面・[業務開始] のみ
-      //   業務終了画面(businessReport) : 日報 + [続ける]/[終了]
-      //   待機(idle)   : btn-main [代行開始]
-      //   実車(driving): btn-row [追加料金][確定]
-      //   支払(fare)   : btn-back-portrait（縦画面）+ btn-back-landscape（横画面）+ btn-main [精算終了]
-      function showScreen(name) {
-        window.__dkScreen = name; // J4c v2 要件2：今の 画面の 名（読む だけ）
-        document.getElementById('screenIdle').style.display = name === 'idle' ? 'flex' : 'none';
-        document.getElementById('screenDriving').style.display =
-          name === 'driving' ? 'block' : 'none';
-        document.getElementById('screenFare').style.display = name === 'fare' ? 'block' : 'none';
-        // 2026/05/01追加：業務管理画面
-        const elBStart = document.getElementById('screenBusinessStart');
-        const elBReport = document.getElementById('screenBusinessReport');
-        if (elBStart) elBStart.style.display = name === 'businessStart' ? 'flex' : 'none';
-        if (elBReport) elBReport.style.display = name === 'businessReport' ? 'flex' : 'none';
-        // ★今日の車 選択ストリップを更新(業務開始画面を出す時)★
-        if (name === 'businessStart' && typeof window._updateBizCarSelect === 'function')
-          window._updateBizCarSelect();
-        if (typeof window._updateCalibGate === 'function') window._updateCalibGate(); // ★代行開始の較正ゲート表示更新★
-        if (typeof window._updateSetupGuide === 'function') window._updateSetupGuide(); // ★初回オンボーディング誘導更新★
-
-        // ★設計変更宣言 (2026-05-24・横画面サイドレール + grid・iOS Safari :has() bug 回避):
-        //   body.classList で screen 状態を class detection 化。既存 :has() rule は・触らず並記。
-        //   理由: iOS Safari の :has() + style 属性 selector mutation 後 再評価されない既知 bug
-        //         (= L2685 既存コメント根拠) を・class mutation 経由で・安全に・回避。
-        //   - body.screen-idle / body.screen-businessstart 横画面 → サイドレール 64px 表示
-        //   - body.screen-businessstart 横画面 → grid-template-columns: 1fr (= 大ボタン中央配置確保)
-        //   - body.screen-driving / body.screen-fare → サイドレール非表示維持 (= 運転中ナビ不要)
-        const _body = document.body;
-        if (_body && _body.classList) {
-          _body.classList.toggle('screen-idle', name === 'idle');
-          _body.classList.toggle('screen-driving', name === 'driving');
-          _body.classList.toggle('screen-fare', name === 'fare');
-          _body.classList.toggle('screen-businessstart', name === 'businessStart');
-          _body.classList.toggle('screen-businessreport', name === 'businessReport');
-        }
-
-        // 全ボタンのリセット
-        const btnMain = document.getElementById('btnMain');
-        const btnRow = document.getElementById('btnRow');
-        const btnBackP = document.getElementById('btnBackPortrait');
-        const btnBackL = document.getElementById('btnBackLandscape');
-        const btnResumeL = document.getElementById('btnResumeLandscape');
-        const btnConfirmL = document.getElementById('btnConfirmLandscape');
-        const btnPayPay = document.getElementById('btnPayPay');
-        if (btnMain) btnMain.classList.remove('show');
-        if (btnPayPay) btnPayPay.classList.remove('show');
-        if (btnRow) btnRow.classList.remove('show');
-        if (btnBackP) btnBackP.classList.remove('show');
-        if (btnBackL) btnBackL.classList.remove('show');
-        if (btnResumeL) btnResumeL.classList.remove('show');
-        if (btnConfirmL) btnConfirmL.classList.remove('show');
-        const _bdcReset = document.getElementById('btnDrivingConfirm');
-        if (_bdcReset) _bdcReset.classList.remove('show');
-
-        // 画面ごとの表示
-        if (name === 'idle') {
-          if (btnMain) {
-            btnMain.textContent = '代行開始';
-            btnMain.classList.add('show');
-          }
-        } else if (name === 'driving') {
-          if (btnRow) btnRow.classList.add('show');
-          const _bdc = document.getElementById('btnDrivingConfirm');
-          if (_bdc) _bdc.classList.add('show');
-        } else if (name === 'fare') {
-          if (btnMain) {
-            btnMain.textContent = '精算終了';
-            btnMain.classList.add('show');
-          }
-          if (btnBackP) btnBackP.classList.add('show');
-          if (btnBackL) btnBackL.classList.add('show');
-          if (btnPayPay) btnPayPay.classList.add('show'); // ［PayPayで精算］（12-15 B）
-        } else if (name === 'businessReport') {
-          // 2026/05/01：横画面では右側 btn-area に[続ける]/[終了]を表示
-          //    縦画面では screenBusinessReport 内のボタンが既に表示される
-          if (btnResumeL) btnResumeL.classList.add('show');
-          if (btnConfirmL) btnConfirmL.classList.add('show');
-        }
-        // businessStart は btn-area のボタン全部非表示（リセットだけ）
-      }
