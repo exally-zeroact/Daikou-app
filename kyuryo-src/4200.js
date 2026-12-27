@@ -50,7 +50,17 @@
     var box = $('slips');
     // ★名前の 選ぶ欄を 今の 人で 作り直す★（いなくなった人を 選んだままに しない・0人の 時も）
     hitoErabiTsukuru();
+    // ★期が 無い（締めを 変えて 空いた 月 等）＝REP は 前の 月の まま＝描かない★ 2026-12-27 J100（訳は 上の 赤い 字）
+    if (!HONNIN && !PERIOD) {
+      box.innerHTML = '';
+      return;
+    }
     if (!REP || !REP.employees.length) {
+      // ★名簿が 読めない 0人に「登録して」と 言わない★ 2026-12-27 J100（人を 二重に 登録する）
+      if (!HONNIN && yomeTome()) {
+        box.innerHTML = '<div class="card"><div class="msg">' + esc(yomeTome()) + '</div></div>';
+        return;
+      }
       // 本人の 画面で 0人＝その 月に 働いた 日も 手当・控除も 無い（辞めた 人など）＝「登録して」は 嘘に なる
       // 事務所で 人は 居るのに 0人＝全員 この 期間より 後に 勤め始めた（「登録して」は 嘘・D の 本番前の 叩き N1）2026-10-20
       box.innerHTML = HONNIN
@@ -66,7 +76,9 @@
         noriMoreObi() + '<div class="card"><div class="msg">' + esc(ubDame) + '</div></div>';
       return;
     }
-    var html = noriMoreObi() + adjChui();
+    // ★マイナスの 人・会社に残る分は 上の 合計と 同じ 門★ 2026-12-27（読めない・読み込み中は 控除の 抜けた 額や 前の 期の 額に なる＝出さない）
+    var gakuDasu = !!$('haraiCard') && !$('haraiCard').hidden;
+    var html = noriMoreObi() + (gakuDasu || HONNIN ? adjChui() : '');
     // ★描き直した＝前の 紙の 帯を 消す（送らない）★（チェックと「選んだ人を 印刷」は 2026-11-06 に 消した・帯を 消す 所は 残す）
     setTimeout(nurikae, 0);
     REP.employees.forEach(function (e, ei) {
@@ -244,19 +256,24 @@
     // ★★給料と 会社に残る分は 明細の 差引支給（人ごとに 丸めた 額）から★★ 2026-10-23 件G
     //   みんなの給料＝明細の 差引支給を 全員分 足した 額（REP.harai）＝月次集計の 回の 額と 同じ
     //   会社に残る分＝売上 − みんなの給料 − 積立（REP.nokori・決まりは js/payroll-daily.js の 1か所）
+    var nokoriTome = gakuDasu ? '' : yomeTome() || '計算 できない 物が あるので 出せません。';
     html +=
-      '<div class="card noprint"><b>会社に残る分</b>　¥' +
-      yen(REP.nokori) +
-      // ★売上・積立は 自分の 車も 入れた 全部★ 2026-10-23 件G（月次集計と 同じ 数・売上 − 給料 − 積立 ＝ 会社に残る分）
-      '<div class="note">売上合計 ¥' +
-      yen(REP.uriageZen) +
-      '　／　積立 ¥' +
-      yen(REP.reserveTotal + REP.reserveOwnerTotal) +
-      '　／　みんなの給料 ¥' +
-      yen(REP.harai) +
-      '　／　時数合計 ' +
-      hrs(REP.poolHoursTotal) +
-      ' 時間</div></div>';
+      '<div class="card noprint nokori"><b>会社に残る分</b>' +
+      (nokoriTome
+        ? '<div class="msg">' + esc(nokoriTome) + '</div>'
+        : '　¥' +
+          yen(REP.nokori) +
+          // ★売上・積立は 自分の 車も 入れた 全部★ 2026-10-23 件G（月次集計と 同じ 数・売上 − 給料 − 積立 ＝ 会社に残る分）
+          '<div class="note">売上合計 ¥' +
+          yen(REP.uriageZen) +
+          '　／　積立 ¥' +
+          yen(REP.reserveTotal + REP.reserveOwnerTotal) +
+          '　／　みんなの給料 ¥' +
+          yen(REP.harai) +
+          '　／　時数合計 ' +
+          hrs(REP.poolHoursTotal) +
+          ' 時間</div>') +
+      '</div>';
     // ★箱の 高さを 保って 入れ替える★ 2026-10-23（入れ替えた 直後は 紙の 箱が 空＝ページが 短く なり、
     //   幅を 測る 所で 巻いた 位置が その 底へ 詰められた。webkit 390×664 で 1147→469・kami-maki-zurenai）
     var tamotsu = box.offsetHeight;
