@@ -245,7 +245,10 @@ test('⑦ 決まりに 無い 役割の 記録が 残っている ⇒ 明細を 
   await page2.click('#roleBody [data-yk-del="y9"]');
   await page2.waitForTimeout(500);
   const o = await page2.evaluate(() => window.__okutta);
-  expect(o).toEqual([{ p: 'dk_yaku_rireki?rireki_id=eq.y9', m: 'DELETE' }]);
+  // 残り物は その 名前の 記録の 時だけ 消す（2026-12-27 K1-S）
+  expect(o).toEqual([
+    { p: 'dk_yaku_rireki?rireki_id=eq.y9&yaku=eq.' + encodeURIComponent('丙'), m: 'DELETE' },
+  ]);
   expect(err).toEqual([]);
 });
 
@@ -290,7 +293,7 @@ test('⑨ 名前を 直して まだ 保存して いない 間も 止めず、�
   }));
   // eslint-disable-next-line no-console
   console.log('★⑨★ ' + JSON.stringify(r));
-  expect(r.riyuu, '★名前を 直しただけで 止めた★').not.toContain('記録が 残っています');
+  expect(r.riyuu, '★名前を 直しただけで 止めた★').not.toContain('設定に 無い 役割');
   expect(r.floor).toBe('5000');
   expect(r.kazu).toContain('1');
   expect(err).toEqual([]);
