@@ -133,6 +133,8 @@ export const WEBKIT_KUMI = [
   'shukei-hi-midashi.spec.js',
   // 月次集計＝会社が 読めない・無い・選んでいない 時の 訳が 残る（2026-12-27 J9a00）
   'shukei-kaisha-yomenai.spec.js',
+  // 月次集計＝読み込み中・止まった・転んだ 時に 前の 年の 額や 字を 残さない（2026-12-27 J9a0）
+  'shukei-joutai.spec.js',
   // 新しい 版の SW が activate しても 住所の 置き場の 箱 jusho-f は 残る（12-21 J4b2）
   'jusho-f-sw-nokoru.spec.js',
   // 住所の 置き場を 画面に 繋ぐ（webdriver は 送らない・送りの 形・shadow の 住所＝off・12-21 J4c）
