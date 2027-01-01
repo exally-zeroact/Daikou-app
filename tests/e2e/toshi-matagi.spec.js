@@ -125,13 +125,13 @@ test('売上表：元日に 開いて 前の月へ ⇒ 12/31 に 大晦日の �
   await expect(page.locator('#monthLabel')).toHaveText(/2026年\s*12月/);
   await page.waitForTimeout(800);
   const gyou = await page.evaluate(() =>
-    [...document.querySelectorAll('table.g-hi tr')].map((tr) =>
+    [...document.querySelectorAll('table tr')].map((tr) =>
       [...tr.children].map((c) => c.textContent.trim())
     )
   );
   console.log('★売上表★ ' + JSON.stringify(gyou.slice(-4)));
   expect(await page.evaluate(() => window.__shibotta)).toBeGreaterThan(0);
-  const gaku = (na) => gyou.find((r) => r[0].startsWith(na))[1];
+  const gaku = (na) => gyou.find((r) => r[0] && r[0].startsWith(na))[1];
   expect(gaku('12/30')).toBe('17,200');
   expect(gaku('12/31')).toBe('11,200');
   expect(gaku('合計')).toBe('28,400');
