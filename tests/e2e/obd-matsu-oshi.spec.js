@@ -45,6 +45,11 @@ async function hiraku(page) {
     null,
     { timeout: 15000 }
   );
+  // OBD の釦は許可の後だけ出る。起動の時に前の許可の印は消される（3520.js）＝開いた後に許可済みにする
+  await page.evaluate(() => {
+    sessionStorage.setItem('sensorGranted', '1');
+    window.updateStartButtonsGate();
+  });
 }
 
 // ★OBDClient を 差し替え★ connect・disconnect を 数える。status は connected・段は d
