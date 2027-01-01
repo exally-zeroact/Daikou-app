@@ -22,7 +22,7 @@ test.use({ timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
 
 const CO = { company_id: '00000000-0000-4000-8000-000000000001', name: '見張り用' };
 const YOMI = '読み込み中…';
-const DETA = '紙を 押すと PDF で 開きます。';
+const SUUJI = ''; // 数字が 出た 時＝前の 字を 残さない（J9b・4つの 札とも J9c）
 const BUHIN = '読み込みに失敗しました。通信を確認してください。';
 const KAISHA = '会社の読み込みに失敗しました。通信を確認してください。';
 const P = '紙を 出せませんでした：もう一度 開いてください';
@@ -194,12 +194,13 @@ async function hiraku(page, o = {}) {
 }
 
 // 画面の 今（4つの 表＝頭と 行の 字）
-const ima = (page) =>
-  page.evaluate(() => {
+const ima = async (page) => {
+  const { osenai, ...x } = await page.evaluate(() => {
     const el = (id) => document.getElementById(id);
     const ji = (id) => el(id).textContent.trim();
     const hyou = (id) => [ji(id + 'Head'), ji(id + 'Body')];
     return {
+      osenai: el('kamiPdf').disabled,
       err: ji('err'),
       msg: ji('msg'),
       kami: ji('kamiMsg'),
@@ -212,6 +213,10 @@ const ima = (page) =>
       chusha: hyou('chusha'),
     };
   });
+  // ★どの 状態でも★ 紙が 出て いる 時だけ PDF の 釦が 押せる（J9a）
+  expect(osenai, '★PDF の 釦★ 紙 ' + x.mado + '枚・' + x.kami).toBe(x.mado === 0);
+  return x;
+};
 const KARA = { uri: ['', ''], kyori: ['', ''], dk: ['', ''], chusha: ['', ''] };
 const osu = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
 const KIRIKAE = [
@@ -254,7 +259,8 @@ async function kirikaeB(page) {
 
 async function hirakuA(page, o) {
   await hiraku(page, o);
-  await expect(page.locator('#kamiMsg')).toHaveText(DETA, { timeout: 15000 });
+  await expect(page.locator('#kamiMsg')).toHaveText(SUUJI, { timeout: 15000 });
+  await expect(page.locator('#kamiMado .gm')).toContainText('29,000 円');
   // A の 額が 4つの 表に 出ている（ここが 空だと 下の「A の 額が 無い」が 空振りに なる）
   const a = await ima(page);
   expect(a.nen).toBe('2026年');
@@ -289,16 +295,16 @@ const TOME = {
   KANE_HI_E: { nageru: 'recalc', err: BUHIN, kami: BUHIN, hyou: KARA },
   実費: {
     bad: ['dk_shift_edits'],
-    err: JIPPI + TOMARI + '上の「もう一度読む」を 押してください。',
-    kami: '実費の 記録が 読めないので 紙は 出せません（上の「もう一度読む」を 押してください）',
+    err: JIPPI + TOMARI + '「もう一度読む」を 押してください。',
+    kami: '実費の 記録が 読めないので 紙は 出せません（「もう一度読む」を 押してください）',
     hyou: { uri: ['', JIPPI], kyori: ['', JIPPI], dk: ['', JIPPI], chusha: CHUSHA_B },
   },
   締め日: {
     bad: ['dk_sales_settings'],
     err:
       SHIMEBI +
-      '。末日には 倒さず 止めています。それまで 月次の 売上・給料・紙は 出しません。もう一度 開いてください。',
-    kami: '会社の 締め日が 読めないので 紙は 出せません（もう一度 開いてください）',
+      '。末日には 倒さず 止めています。それまで 月次の 売上・給料・紙は 出しません。「もう一度読む」を 押してください。',
+    kami: '会社の 締め日が 読めないので 紙は 出せません（「もう一度読む」を 押してください）',
     hyou: {
       uri: ['', SHIMEBI_HYOU],
       kyori: ['', SHIMEBI_HYOU],
@@ -337,8 +343,8 @@ const TOME = {
   },
   TSUSHIN: {
     bad: ['dk_payroll_settings'],
-    err: '給料の 設定を 読めなかったので 止めました（通信）。もう一度 開いてください。',
-    kami: '給料の 設定を 読めなかったので 紙は 出せません（もう一度 開いてください）',
+    err: '給料の 設定を 読めなかったので 止めました（通信）。「もう一度読む」を 押してください。',
+    kami: '給料の 設定を 読めなかったので 紙は 出せません（「もう一度読む」を 押してください）',
     hyou: DERU,
   },
   払い方: {
@@ -360,6 +366,13 @@ const shikomu = (page, t) =>
     },
     [t.bad || [], t.tome || null, t.nageru || '']
   );
+// 細かい 表の 外で 見える 訳＝1つだけ（2026-12-31 J9e4a）
+async function ikkai(page, id) {
+  for (const x of ['err', 'msg', 'kamiMsg'])
+    if (x === id) await expect(page.locator('#' + x), x).toBeVisible();
+    else await expect(page.locator('#' + x), x + ' にも 訳が 見える').toBeHidden();
+  await expect(page.locator('#motoHyou')).toBeVisible();
+}
 async function tomaru(page, t, mae) {
   const hazu = { err: t.err, msg: '', kami: t.kami, mado: 0, takasa: '', nen: '2025年' };
   await expect.poll(async () => (await ima(page)).nen, { timeout: 15000 }).toBe('2025年');
@@ -384,6 +397,7 @@ async function tomaru(page, t, mae) {
   if (t.kami === URI_KAMI)
     await expect(page.locator('[data-uri="year"]')).toHaveAttribute('aria-current', 'true');
   await kamiOsu(page, mite(t.hyou)); // 紙の 札・月は 表を 消さない
+  await ikkai(page, 'err'); // 訳は 上の 1つだけ
   expect(page.__err, mae).toEqual([]);
 }
 for (const na of Object.keys(TOME)) {
@@ -469,7 +483,9 @@ async function yomichuu(page) {
 }
 async function bGaDeru(page) {
   await expect(page.locator('#yearLabel')).toHaveText('2025年', { timeout: 15000 });
-  await expect(page.locator('#kamiMsg')).toHaveText(DETA);
+  await expect(page.locator('#kamiMsg')).toHaveText(SUUJI);
+  await page.locator('#kamiTsuki').selectOption('12'); // 上の kamiOsu が 6月に している
+  await expect(page.locator('#kamiMado .gm')).toContainText('41,000 円');
   await kirikaeB(page);
   const x = await ima(page);
   expect(x).toMatchObject({ err: '', msg: '', nen: '2025年', ...DERU });
@@ -524,7 +540,7 @@ test('③ PDF を 作っている 間に 年を 変える ⇒ 前の 紙の 字�
   });
   for (const na of ['__ok', '__ng']) {
     await page.evaluate(() => (window.__mon = null));
-    await page.locator('#kamiMado .kami-mise-waku').first().click();
+    await page.locator('#kamiPdf').click();
     await expect(page.locator('#kamiMsg')).toHaveText('紙を 作っています…');
     await page.evaluate(() => window.__shimeru());
     await bE(page);
@@ -532,7 +548,7 @@ test('③ PDF を 作っている 間に 年を 変える ⇒ 前の 紙の 字�
     await page.waitForTimeout(200);
     expect((await ima(page)).kami, na).toBe(YOMI);
     await page.evaluate(() => window.__monTachi.forEach((m) => m.ake()));
-    await expect(page.locator('#kamiMsg')).toHaveText(DETA);
+    await expect(page.locator('#kamiMsg')).toHaveText(SUUJI);
   }
 });
 
@@ -603,28 +619,60 @@ for (const na of Object.keys(KOROBU)) {
     }
   );
 }
-test('④ 転ぶ：紙を 見せる 所（mise）⇒ 訳・表は 残る・次に 押すと 出る', async ({ page }) => {
+for (const fuda of ['getsuji', 'uriM'])
+  test('④ 転ぶ：見せる 所（' + fuda + '）⇒ 訳・表は 残る・次に 押すと 出る', async ({ page }) => {
+    await hirakuA(page);
+    await osu(page, '#kamiSeg [data-shu="' + fuda + '"]');
+    await page.evaluate(() => {
+      for (const na of ['getsuji', 'uriageTsuki', 'soukouNen', 'uriageNen']) {
+        const moto = window.KamiHyou[na];
+        window.KamiHyou[na] = function () {
+          if (!window.__naotta) throw new Error('boom x');
+          return moto.apply(this, arguments);
+        };
+      }
+    });
+    await bE(page);
+    await expect(page.locator('#kamiMsg')).toHaveText(P, { timeout: 15000 });
+    await kirikaeB(page);
+    const hazu = { err: '', msg: '', kami: P, mado: 0, takasa: '', nen: '2025年', ...DERU };
+    expect(await ima(page)).toEqual(hazu);
+    await kamiOsu(page, async (doko) => expect(await ima(page), doko).toEqual(hazu));
+    await page.evaluate(() => (window.__naotta = true));
+    await page.locator('#kamiTsuki').selectOption('12'); // 上の kamiOsu が 6月に している
+    for (const [shu, ji] of [
+      ['uriY', '41,000'],
+      ['soukouN', '33.0'],
+      ['uriM', '41,000'],
+      ['getsuji', '41,000'],
+    ]) {
+      await osu(page, '#kamiSeg [data-shu="' + shu + '"]');
+      await expect(page.locator('#kamiMsg')).toHaveText(SUUJI);
+      await expect(page.locator('#kamiMado .gm'), shu).toContainText(ji);
+    }
+  });
+test('④ 古い 控えの kami-hyou.js（gamen が 無い）⇒ 4つの 札とも 訳が 出て 前の 数字を 残さない', async ({
+  page,
+}) => {
   await hirakuA(page);
   await page.evaluate(() => {
-    const moto = window.KamiPdf.mise;
-    window.KamiPdf.mise = function (mado) {
-      if (!window.__naotta) {
-        mado.style.minHeight = '300px';
-        throw new Error('boom x');
-      }
-      return moto.apply(this, arguments);
-    };
+    for (const na of ['getsuji', 'uriageTsuki', 'soukouNen', 'uriageNen']) {
+      const g = window.KamiHyou[na];
+      window.KamiHyou[na] = function () {
+        return g.apply(this, arguments).map((x) => ({ el: x.el, muki: x.muki }));
+      };
+    }
   });
-  await bE(page);
-  await expect(page.locator('#kamiMsg')).toHaveText(P, { timeout: 15000 });
-  await kirikaeB(page);
-  const hazu = { err: '', msg: '', kami: P, mado: 0, takasa: '', nen: '2025年', ...DERU };
-  expect(await ima(page)).toEqual(hazu);
-  await kamiOsu(page, async (doko) => expect(await ima(page), doko).toEqual(hazu));
-  await page.evaluate(() => (window.__naotta = true));
-  await osu(page, '#kamiSeg [data-shu="uriY"]');
-  await expect(page.locator('#kamiMsg')).toHaveText(DETA);
-  await expect(page.locator('#kamiMado')).toContainText('41,000');
+  await page.locator('#kamiTsuki').selectOption('11');
+  await expect(page.locator('#kamiMsg')).toHaveText(BUHIN);
+  expect(await ima(page)).toMatchObject({ kami: BUHIN, mado: 0, takasa: '' });
+  for (const shu of KAMI) {
+    await page.evaluate(() => (document.getElementById('kamiMsg').textContent = '（まだ）'));
+    await osu(page, '#kamiSeg [data-shu="' + shu + '"]');
+    await expect(page.locator('#kamiMsg'), shu).toHaveText(BUHIN);
+    expect(await ima(page), shu).toMatchObject({ kami: BUHIN, mado: 0, takasa: '' });
+  }
+  expect(page.__err).toEqual([]);
 });
 test('④ 転ぶ：紙の 札の 色（kamiMiseru の 頭）⇒ 訳が 出る', async ({ page }) => {
   await hirakuA(page);
@@ -665,4 +713,422 @@ test('④ 20日締めの 会社で 読みが 断られる ⇒ 前の 年の 期�
   await expect(page.locator('#kamiMsg')).toHaveText(BUHIN);
   await expect(page.locator('#yearLabel')).toHaveText('2025年');
   await expect(page.locator('#kikanNote')).toBeHidden();
+});
+
+// ── ⑤ PDF の 釦と 作って いる 間（J9a） ──
+const PDF = '#kamiPdf';
+const GM = '#kamiMado .gm';
+const TSUKURI = '紙を 作っています…';
+const KAWATTA = '紙を 選び直したので 送るのを 止めました（もう一度 押してください）';
+const kamiJi = (page) => page.locator('#kamiMsg').textContent();
+const kazu = (page) => page.evaluate(() => window.__d.length);
+// PDF を 作る 口を 手で 返せる 物に 替える
+const nigiru = (page) =>
+  page.evaluate(() => {
+    window.__d = [];
+    window.KamiPdf.dasu = (mai, na, opt) =>
+      new Promise((ok, ng) => window.__d.push({ na, mai: [].concat(mai).length, opt, ok, ng }));
+  });
+const kaesu = (page, i, how) =>
+  page.evaluate(
+    ([i, how]) => window.__d[i].ok({ mai: 1, missing: [], how }),
+    [i, how || 'hiraita']
+  );
+const dekita = (page, i) => page.evaluate((i) => window.__d[i].opt.dekita(), i);
+
+test('⑤ HTML の 初めは 押せない・紙が 出たら 押せる・4つの 札で 数字の 1つの 箱・釦だけが PDF を 出す', async ({
+  page,
+}) => {
+  const html = await (await page.request.get('/shukei.html')).text();
+  expect(html).toMatch(/<button id="kamiPdf" type="button" disabled>PDF<\/button>/);
+  await hirakuA(page);
+  await nigiru(page);
+  const na = [];
+  const watashita = (i) =>
+    page.evaluate((i) => ({ na: window.__d[i].na, mai: window.__d[i].mai }), i);
+  for (const shu of KAMI) {
+    await osu(page, '#kamiSeg [data-shu="' + shu + '"]');
+    await expect(page.locator(PDF)).toBeEnabled();
+    let i = await kazu(page);
+    await page.locator(PDF).click();
+    expect(await kazu(page), shu).toBe(i + 1);
+    const a = await watashita(i);
+    await dekita(page, i);
+    expect(a.mai, shu).toBeGreaterThan(0);
+    na.push(a.na);
+    // 画面は 数字の 箱 1つ（J9b・J9c）＝押しても PDF は 出ない。釦を もう一度 押せば 同じ 物
+    await expect(page.locator(GM), shu).toHaveCount(1);
+    i += 1;
+    await page.locator(GM).click();
+    expect(await kazu(page), shu).toBe(i);
+    await page.locator(PDF).click();
+    expect(await watashita(i), shu).toEqual(a);
+    await dekita(page, i);
+  }
+  expect(new Set(na).size, na.join('／')).toBe(4);
+});
+
+for (const fuda of KAMI)
+  test('⑤ 2度押し＝1枚だけ・作り終えたら 戻る・転んでも 戻る（' + fuda + '）', async ({ page }) => {
+    await hirakuA(page);
+    await osu(page, '#kamiSeg [data-shu="' + fuda + '"]');
+    await nigiru(page);
+    await page.evaluate(() => {
+      const b = document.getElementById('kamiPdf');
+      b.click();
+      b.click();
+      document.querySelector('#kamiMado .gm').click();
+    });
+    expect(await kazu(page)).toBe(1);
+    await expect(page.locator(PDF)).toBeDisabled();
+    expect(await kamiJi(page)).toBe(TSUKURI);
+    // 古い 部品（dekita を 呼ばない）＝返事で 戻る
+    await kaesu(page, 0);
+    await expect(page.locator(PDF)).toBeEnabled();
+    expect(await kamiJi(page)).toBe('出しました（1枚）');
+    await page.locator(PDF).click();
+    await page.evaluate(() => window.__d[1].ng(new Error('boom x')));
+    await expect(page.locator(PDF)).toBeEnabled();
+    expect(await kamiJi(page)).toBe('出せませんでした：もう一度押してください');
+    // 'nai'＝取り直しも 届かない（J9e4d・取り直せる 時は ⑨）
+    await page.route('**/js/kami-pdf.js*', (r) => r.abort());
+    for (const kowasu of ['sonoba', 'nai']) {
+      await page.evaluate((k) => {
+        if (k === 'nai') window.KamiPdf = undefined;
+        else
+          window.KamiPdf.dasu = () => {
+            throw new Error('boom x');
+          };
+        document.getElementById('kamiMsg').textContent = '';
+      }, kowasu);
+      await page.locator(PDF).click();
+      await expect(page.locator(PDF), kowasu).toBeEnabled();
+      expect(await kamiJi(page), kowasu).toBe('出せませんでした：もう一度押してください');
+    }
+    expect(page.__err).toEqual([]);
+  });
+
+test('⑤ 作って いる 間に 月・紙を 替える ⇒ 送らない 訳を 言い すぐ 押せる', async ({ page }) => {
+  await hirakuA(page);
+  await nigiru(page);
+  let i = 0;
+  for (const [kaeru, ji] of [
+    [() => page.locator('#kamiTsuki').selectOption({ index: 1 }), SUUJI],
+    [() => osu(page, '#kamiSeg [data-shu="uriM"]'), SUUJI],
+  ]) {
+    await page.locator(PDF).click();
+    const mae = await page.evaluate(() => window.PdfOkuru.kai());
+    await kaeru();
+    expect(await page.evaluate(() => window.PdfOkuru.kai())).toBeGreaterThan(mae);
+    await expect(page.locator(PDF)).toBeEnabled();
+    expect(await kamiJi(page)).toBe(ji);
+    await kaesu(page, i++, 'kawatta');
+    await expect(page.locator('#kamiMsg')).toHaveText(KAWATTA);
+    await expect(page.locator(PDF)).toBeEnabled();
+  }
+});
+
+test('⑤ 替えた 後に 次を 押した ⇒ 前の 返事で 釦も 字も 動かない', async ({ page }) => {
+  await hirakuA(page);
+  await nigiru(page);
+  await page.locator(PDF).click();
+  await osu(page, '#kamiSeg [data-shu="uriM"]');
+  await page.locator(PDF).click();
+  await dekita(page, 0);
+  await kaesu(page, 0, 'kawatta');
+  await page.waitForTimeout(100);
+  await expect(page.locator(PDF)).toBeDisabled();
+  expect(await kamiJi(page)).toBe(TSUKURI);
+  await kaesu(page, 1);
+  await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+  await expect(page.locator(PDF)).toBeEnabled();
+  // 共有の 画面を 開いた まま（作り終えた・返事は まだ）もう一度 押す ⇒ 前の 返事で 戻らない
+  await page.locator(PDF).click();
+  await dekita(page, 2);
+  await expect(page.locator(PDF)).toBeEnabled();
+  await page.locator(PDF).click();
+  await kaesu(page, 2);
+  await page.waitForTimeout(100);
+  await expect(page.locator(PDF)).toBeDisabled();
+  expect(await kamiJi(page)).toBe(TSUKURI);
+});
+
+test('⑤ 作って いる 間に 年を 替える ⇒ 読み込み中の まま・釦は 押せない', async ({ page }) => {
+  await hirakuA(page);
+  await nigiru(page);
+  await page.locator(PDF).click();
+  await page.evaluate(() => window.__shimeru());
+  await bE(page);
+  await kaesu(page, 0, 'kawatta');
+  await page.waitForTimeout(100);
+  expect((await ima(page)).kami).toBe(YOMI);
+  await page.evaluate(() => document.getElementById('kamiPdf').click());
+  expect(await kazu(page)).toBe(1);
+  await page.evaluate(() => window.__monTachi.forEach((m) => m.ake()));
+  await expect(page.locator('#kamiMsg')).toHaveText(SUUJI);
+  await expect(page.locator(PDF)).toBeEnabled();
+});
+
+test('⑤ 月次集計：作って いる 間に 幅が 変わる ⇒ 作り直さない・作っています… の まま', async ({
+  page,
+}) => {
+  await hirakuA(page);
+  await nigiru(page);
+  await page.locator(PDF).click();
+  await page.evaluate(() => (window.__w = document.querySelector('#kamiMado .gm')));
+  for (const width of [700, 1280, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.waitForTimeout(400);
+    expect(await kamiJi(page)).toBe(TSUKURI);
+    expect(await page.evaluate(() => document.querySelector('#kamiMado .gm') === window.__w)).toBe(
+      true
+    );
+    await expect(page.locator(PDF)).toBeDisabled();
+  }
+  await kaesu(page, 0);
+  await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+});
+
+// ★前の 字を 新しい 数字の 上に 残さない★（J9b・tome_9b v3 の 止め）
+test('⑤ 月次集計の 字：出しました・出せませんでした・他の 札・止まった 後 ⇒ 描き終えたら 空', async ({
+  page,
+}) => {
+  await hirakuA(page);
+  await nigiru(page);
+  const tsukiKae = (v) => page.locator('#kamiTsuki').selectOption(v);
+  await page.locator(PDF).click();
+  await kaesu(page, 0);
+  await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+  await tsukiKae('11');
+  expect(await kamiJi(page)).toBe(SUUJI);
+  await page.locator(PDF).click();
+  await page.evaluate(() => window.__d[1].ng(new Error('boom x')));
+  await expect(page.locator('#kamiMsg')).toContainText('出せませんでした');
+  await tsukiKae('12');
+  expect(await kamiJi(page)).toBe(SUUJI);
+  // ★札の 数字は その 札の 物だけ★（手で 計算）会社に残る分＝29,000 − 給料 (29,000−1,450)×3割＝8,265 − 積立 1,450 ＝ 19,285
+  const GETSUJI = '19,285';
+  await expect(page.locator(GM)).toContainText(GETSUJI);
+  for (const [shu, ji] of [
+    ['uriM', '12/5（土）29,00026,77802,2221,000'],
+    ['soukouN', '12月510.521.7'],
+    ['uriY', '12月29,00026,77802,2221,000'],
+  ]) {
+    await page.evaluate(() => (document.getElementById('kamiMsg').textContent = '（前の 字）'));
+    await osu(page, '#kamiSeg [data-shu="' + shu + '"]');
+    expect(await kamiJi(page), shu).toBe(SUUJI);
+    await expect(page.locator(GM), shu).toHaveCount(1);
+    await expect(page.locator(GM), shu).toContainText(ji);
+    await expect(page.locator(GM), shu).not.toContainText(GETSUJI); // 月次の 数字を 残さない
+    await osu(page, '#kamiSeg [data-shu="getsuji"]');
+    expect(await kamiJi(page), shu).toBe(SUUJI);
+    await expect(page.locator(GM), shu).toHaveCount(1);
+    await expect(page.locator(GM), shu).toContainText(GETSUJI);
+    await expect(page.locator(GM), shu).not.toContainText(ji);
+  }
+  await page.evaluate(() => (window.__bad = ['dk_shift_edits']));
+  await bE(page);
+  await expect(page.locator('#kamiMsg')).toContainText('紙は 出せません');
+  await page.evaluate(() => (window.__bad = []));
+  await osu(page, '#nextY');
+  await expect(page.locator('#kamiMado .gm')).toContainText('29,000 円');
+  expect(await kamiJi(page)).toBe(SUUJI);
+});
+
+for (const fuda of ['uriM', 'soukouN', 'uriY'])
+  test(
+    '⑤ 作って いる 間に 画面の 幅が 変わる ⇒ 作っています… の まま・数字も 同じ（' + fuda + '）',
+    async ({ page }) => {
+      await hirakuA(page);
+      await osu(page, '#kamiSeg [data-shu="' + fuda + '"]');
+      await nigiru(page);
+      await page.locator(PDF).click();
+      const mae = await page.evaluate(
+        () => (window.__w = document.querySelector('#kamiMado .gm')).textContent
+      );
+      expect(mae).toMatch(/29,000|21\.7/);
+      await page.setViewportSize({ width: 700, height: 390 });
+      await page.waitForTimeout(400);
+      expect(await kamiJi(page)).toBe(TSUKURI);
+      expect(
+        await page.evaluate(() => {
+          const g = document.querySelector('#kamiMado .gm');
+          return [g === window.__w, g.textContent];
+        })
+      ).toEqual([true, mae]);
+      await expect(page.locator(PDF)).toBeDisabled();
+      await kaesu(page, 0);
+      await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+    }
+  );
+
+// ---- 2026-12-31 J9e4a 読めない 時の 訳は 1回だけ・帯の 字は 本当の 事だけ ----
+for (const [na, bad, obi] of [
+  ['実費', ['dk_shift_edits'], /^いま読めなかった物があります（1件）。$/],
+  ['締め日', ['dk_sales_settings'], /^いま読めなかった物があります（\d+件）。$/],
+  [
+    '会社の 後 ぜんぶ',
+    ['dk_shift_edits', 'dk_sales_settings', 'dk_payroll_settings', 'dk_shifts', 'dk_employees'],
+    /^いま読めなかった物があります（[2-9]件）。$/,
+  ],
+])
+  for (const width of [280, 390, 1280])
+    test('⑥ 訳は 1回だけ・読めたら 戻る：' + na + ' ' + width, async ({ page }) => {
+      await hiraku(page);
+      await page.setViewportSize({ width, height: 900 });
+      const pdf = page.locator('#kamiPdf');
+      await expect(pdf).toBeEnabled({ timeout: 15000 });
+      const migi = () =>
+        page.evaluate(() => {
+          const r = (s) => document.querySelector(s).getBoundingClientRect().right;
+          return Math.round(r('.kami-ue') - r('#kamiPdf'));
+        });
+      const mae = await migi();
+      await page.evaluate((b) => (window.__bad = b), bad);
+      await bE(page);
+      await expect(page.locator('#kamiMsg')).toContainText('紙は 出せません');
+      await ikkai(page, 'err');
+      await expect(page.locator('#dkUnknownBarMsg')).toHaveText(obi);
+      await expect(pdf).toBeDisabled();
+      expect(await migi(), 'PDF の 釦が 動いた').toBe(mae);
+      await page.evaluate(() => (window.__bad = []));
+      await page.locator('#dkUnknownBarBtn').click();
+      await expect(pdf).toBeEnabled();
+      await expect(page.locator('#err')).toBeEmpty();
+      await expect(page.locator('#motoHyou')).toBeVisible();
+      expect(await page.evaluate(() => document.getElementById('kamiMsg').hidden)).toBe(false);
+    });
+
+test('⑥ 年は 読めたのに 紙だけ 転んだ ⇒ 紙の 訳は 隠さない（ただ 1つの 訳）', async ({ page }) => {
+  await hiraku(page);
+  await expect(page.locator('#kamiPdf')).toBeEnabled({ timeout: 15000 });
+  await page.evaluate(() => {
+    const k = window.KamiHyou;
+    window.__moto = Object.assign({}, k);
+    for (const na of Object.keys(k))
+      if (typeof k[na] === 'function')
+        k[na] = () => {
+          throw new Error('boom kami');
+        };
+  });
+  await osu(page, '#kamiSeg [data-shu="uriM"]');
+  await expect(page.locator('#kamiMsg')).toHaveText(/./);
+  await ikkai(page, 'kamiMsg');
+  await page.evaluate(() => Object.assign(window.KamiHyou, window.__moto));
+  await osu(page, '#kamiSeg [data-shu="getsuji"]');
+  await expect(page.locator('#kamiPdf')).toBeEnabled();
+});
+
+// ─── ⑨ 紙を 出す 部品（js/kami-pdf.js）が 届いて いない ⇒ 押した 時に 取り直す（J9e4d・2027-01-01）
+//   押す 前の 札の 読みは 必ず 落とす。2回目からの 返しは kaeshi が 決める
+const DAME_PDF = '出せませんでした：もう一度押してください';
+const NISE = `window.KamiPdf = { dasu: function (mai, na, o) {
+  (window.__yobi = window.__yobi || []).push({ mai: mai.length, na: na, kai: o.kai });
+  o.dekita(); return Promise.resolve({ how: 'x', mai: mai.length, missing: [] }); } };`;
+const js = (r, body) =>
+  r.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body });
+async function hirakuNai(page, kaeshi) {
+  const y = []; // 届いた 要求（[0]＝札の 分）
+  await page.route('**/js/kami-pdf.js*', (r) => {
+    y.push(r.request().url());
+    return y.length === 1 ? r.abort() : kaeshi(r, y.length - 1);
+  });
+  await hirakuA(page);
+  expect(await page.evaluate(() => typeof window.KamiPdf)).toBe('undefined');
+  expect(y.length).toBe(1);
+  await expect(page.locator(PDF)).toBeEnabled();
+  return y;
+}
+const yobi = (page) => page.evaluate(() => window.__yobi || []);
+
+test('⑨ 部品が 届いて いない ⇒ 1回 押せば 取り直して 紙が 出る', async ({ page }) => {
+  const y = await hirakuNai(page, async (r) => {
+    const h = await r.fetch();
+    // 本物の 部品＝呼ばれた 回数だけ 数える
+    await js(
+      r,
+      (await h.text()) +
+        ';(function(){var m=KamiPdf.dasu;window.__yobi=[];KamiPdf.dasu=function(a,n){window.__yobi.push(a.length);return m.apply(this,arguments);};})();'
+    );
+  });
+  await page.locator(PDF).click();
+  await expect.poll(() => yobi(page)).toEqual([1]);
+  await expect(page.locator(PDF)).toBeEnabled({ timeout: 30000 });
+  expect(await kamiJi(page)).not.toContain('出せませんでした');
+  expect(y.length).toBe(2);
+  // 届いた 後は もう 取りに 行かない
+  await page.locator(PDF).click();
+  await expect.poll(async () => (await yobi(page)).length).toBe(2);
+  expect(y.length).toBe(2);
+  expect(page.__err).toEqual([]);
+});
+
+for (const [na, kaeshi] of [
+  ['届かない', (r) => r.abort()],
+  ['中身が 空', (r) => js(r, '')],
+])
+  test('⑨ 取り直しても ' + na + ' ⇒ 訳を 言い 釦が 戻る・押すたび 取り直す', async ({ page }) => {
+    const y = await hirakuNai(page, (r, n) => (n < 3 ? kaeshi(r) : js(r, NISE)));
+    for (const n of [2, 3]) {
+      await page.locator(PDF).click();
+      await expect.poll(() => y.length).toBe(n);
+      await expect(page.locator('#kamiMsg')).toHaveText(DAME_PDF);
+      await expect(page.locator(PDF)).toBeEnabled();
+    }
+    expect(await yobi(page)).toEqual([]);
+    await page.locator(PDF).click();
+    await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+    expect((await yobi(page)).length).toBe(1);
+    expect(new Set(y).size).toBe(4); // 押すたび 違う 道＝固まった 読みに 相乗り しない
+    expect(page.__err).toEqual([]);
+  });
+
+test('⑨ 返事が 来ないまま 30秒 ⇒ 訳を 言い 釦が 戻る・押し直すと 新しく 取りに 行く', async ({
+  page,
+}) => {
+  const y = await hirakuNai(page, (r, n) => (n === 1 ? undefined : js(r, NISE)));
+  await page.locator(PDF).click();
+  await expect.poll(() => y.length).toBe(2);
+  expect(await kamiJi(page)).toBe(TSUKURI);
+  await expect(page.locator(PDF)).toBeDisabled();
+  await page.clock.fastForward(29000);
+  await expect(page.locator(PDF)).toBeDisabled();
+  await page.clock.fastForward(1500);
+  await expect(page.locator('#kamiMsg')).toHaveText(DAME_PDF);
+  await expect(page.locator(PDF)).toBeEnabled();
+  await page.locator(PDF).click();
+  await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+  expect(y.length).toBe(3);
+  expect((await yobi(page)).length).toBe(1);
+});
+
+test('⑨ 取り直す 間に 紙を 替える ⇒ 前の 紙は 出ない・次に 押した 紙だけ 出る', async ({
+  page,
+}) => {
+  const nigi = [];
+  const y = await hirakuNai(page, (r) => void nigi.push(r));
+  // 替えて 待つ ⇒ 送らない 訳
+  await page.locator(PDF).click();
+  await expect.poll(() => nigi.length).toBe(1);
+  await osu(page, '#kamiSeg [data-shu="uriM"]');
+  await expect(page.locator(PDF)).toBeEnabled();
+  await nigi[0].abort();
+  await expect(page.locator('#kamiMsg')).toHaveText(KAWATTA);
+  // 替えて すぐ 押す ⇒ 1つ目が 後から 届いても 出るのは 2つ目だけ
+  await page.locator(PDF).click();
+  await expect.poll(() => nigi.length).toBe(2);
+  await osu(page, '#kamiSeg [data-shu="getsuji"]');
+  await page.locator(PDF).click();
+  await expect.poll(() => nigi.length).toBe(3);
+  await js(nigi[1], NISE);
+  await page.waitForTimeout(200);
+  expect(await yobi(page)).toEqual([]);
+  await expect(page.locator(PDF)).toBeDisabled();
+  expect(await kamiJi(page)).toBe(TSUKURI);
+  await js(nigi[2], NISE);
+  await expect(page.locator('#kamiMsg')).toHaveText('出しました（1枚）');
+  const d = await yobi(page);
+  expect(d.length).toBe(1);
+  expect(d[0].kai).toBe(await page.evaluate(() => window.PdfOkuru.kai()));
+  expect(y.length).toBe(4);
 });

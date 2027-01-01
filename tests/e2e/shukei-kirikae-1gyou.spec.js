@@ -60,7 +60,7 @@ async function hiraku(page, haba) {
   // ★時計を 止める★ 2027-01-01：中身は 2026年・画面は 今日の 年で 開く ⇒ 年を またぐと 0円で 赤（空で 緑も）
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00+09:00'));
   await page.goto('/shukei.html', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#kamiMado .kami-mise-waku').first()).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#kamiMado .gm')).toBeVisible({ timeout: 15000 });
 }
 
 function fudaHakaru() {
@@ -116,6 +116,14 @@ test('★紙の「内わけ」の 字は 背景に 対して 4.5:1 以上（画�
   await hiraku(page, 390);
   await page.selectOption('#kamiTsuki', '1');
   await page.waitForTimeout(300);
+  // 月次集計の 紙は 画面に 出ない（J9b）＝PDF に 渡す 紙を 横取りして 同じ 所に 置いて 測る
+  await page.evaluate(() => {
+    window.KamiPdf.dasu = (itas) => {
+      document.getElementById('kamiMado').replaceChildren([].concat(itas)[0].el);
+      return Promise.resolve({ mai: 1, missing: [] });
+    };
+  });
+  await page.locator('#kamiPdf').click();
   const r = await page.evaluate(() => {
     function rgb(s) {
       const m = s.match(/[\d.]+/g).map(Number);
@@ -155,3 +163,49 @@ test('★紙の「内わけ」の 字は 背景に 対して 4.5:1 以上（画�
   expect(r.kazu, '★内わけの 列が 見つからない（測れていない）★').toBeGreaterThanOrEqual(5);
   expect(r.min, '★内わけの 字が 薄すぎる★ ' + JSON.stringify(r.hi)).toBeGreaterThanOrEqual(4.5);
 });
+
+for (const haba of [280, 390, 1280])
+  test(`★${haba}px：年の 紙で 月の 箱が 消えても 札は 上下に 動かない・年と 月は 1行（J9e）★`, async ({
+    page,
+  }) => {
+    await hiraku(page, haba);
+    await expect(page.locator('#tsukiHako')).toBeVisible();
+    const hakaru = () =>
+      page.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const n = r('.nen-tsuki .monthbar');
+        const t = r('#tsukiHako');
+        return {
+          fuda: r('#kamiSeg').top + scrollY,
+          nen: [n.top, n.right],
+          tsuki: [t.top, t.left, t.width],
+          ji: document.querySelector('#tsukiJi').textContent,
+          era: document.querySelector('#kamiTsuki').value + '月',
+          hami: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+    const mae = await hakaru();
+    expect(mae.ji).toBe(mae.era);
+    expect(mae.tsuki[0]).toBeCloseTo(mae.nen[0], 0);
+    expect(mae.tsuki[1]).toBeGreaterThanOrEqual(mae.nen[1]);
+    expect(mae.hami).toBeLessThanOrEqual(0);
+    await page.selectOption('#kamiTsuki', '3');
+    await expect(page.locator('#tsukiJi')).toHaveText('3月');
+    for (const shu of ['uriY', 'soukouN']) {
+      await page.click(`#kamiSeg [data-shu="${shu}"]`);
+      await expect(page.locator('#tsukiHako')).toBeHidden();
+      expect((await hakaru()).fuda).toBe(mae.fuda);
+    }
+    await page.click('#kamiSeg [data-shu="uriM"]');
+    await expect(page.locator('#tsukiJi')).toHaveText('3月');
+    // 前半・後半の 計の 名前は 期間の 途中で 折れない
+    const ori = await page.evaluate(() =>
+      [...document.querySelectorAll('.g-han td:first-child span')].map((e) => [
+        e.textContent,
+        e.getClientRects().length,
+        e.getBoundingClientRect().right <= innerWidth,
+      ])
+    );
+    expect(ori).toHaveLength(4);
+    for (const o of ori) expect(o.slice(1), o[0]).toEqual([1, true]);
+  });

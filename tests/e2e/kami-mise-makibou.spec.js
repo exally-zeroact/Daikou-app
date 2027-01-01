@@ -10,6 +10,7 @@
 //       測った 数：800×600〜1000 で 売上表 5形・月次集計 11形 切れた（1000・1100・1280px は 切れ 0）
 //     ResizeObserver を 外す … ②の 2本 赤
 //     縮めを 0.5倍に する（縮めすぎ）・毎回 0.98倍ずつ 縮め 続ける（回り続け）… 前は 4本 緑の まま（対立役）＝右の 空き ≤3px と 落ち着いた 後 0.5秒 描き直し 0 を 足した
+//   ★2026-12-27 J9c★ 月次集計の 画面から 縮めた 紙（KamiPdf.mise）が 無くなった ⇒ 同じ 2つの 形で 数字の 表の 右の 切れを 測る
 // ============================================================
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
@@ -74,7 +75,11 @@ async function hiraku(page, na, w, h) {
   );
   await page.setViewportSize({ width: w, height: h });
   await page.goto('/' + na + '.html', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#kamiMado .kami-mise-waku').first()).toBeVisible({ timeout: 15000 });
+  if (na === 'shukei') {
+    await expect(page.locator('#kamiPdf')).toBeEnabled({ timeout: 15000 });
+    await page.locator('#kamiUriM').click();
+  }
+  await expect(page.locator('#kamiMado .g-okane')).toBeVisible({ timeout: 15000 });
   await page.waitForTimeout(800);
 }
 async function hakaru(page) {
@@ -84,7 +89,7 @@ async function hakaru(page) {
         requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))
       )
   );
-  // ★落ち着いた 後 0.5秒 紙が 描き直され 続けないか★（縮め 続ける 壊れ方は error も 切れも 出ない・対立役）
+  // ★落ち着いた 後 0.5秒 数字が 描き直され 続けないか★（縮め 続ける 壊れ方は error も 切れも 出ない・対立役）
   const kawari = await page.evaluate(
     () =>
       new Promise((r) => {
@@ -92,10 +97,10 @@ async function hakaru(page) {
         const mo = new MutationObserver((l) => {
           n += l.length;
         });
-        document.querySelectorAll('#kamiMado .kami-mise-waku').forEach((w) => {
-          mo.observe(w, { attributes: true, attributeFilter: ['style', 'data-sc'] });
-          if (w.firstElementChild)
-            mo.observe(w.firstElementChild, { attributes: true, attributeFilter: ['style'] });
+        mo.observe(document.getElementById('kamiMado'), {
+          attributes: true,
+          childList: true,
+          subtree: true,
         });
         setTimeout(() => {
           mo.disconnect();
@@ -105,45 +110,47 @@ async function hakaru(page) {
   );
   const m = await page.evaluate(() => {
     const d = document.documentElement;
-    const waku = Array.from(document.querySelectorAll('#kamiMado .kami-mise-waku'));
+    const hyou = Array.from(document.querySelectorAll('#kamiMado .gm table'));
+    const haba = (x) => x.getBoundingClientRect();
     return {
       errs: window.__errs,
       bou: window.innerWidth - d.clientWidth,
-      maisu: waku.length,
+      maisu: hyou.length,
+      page: d.scrollWidth - d.clientWidth,
       migi: Math.max(
         0,
-        ...waku.map((x) =>
-          Math.round(
-            x.firstElementChild.getBoundingClientRect().right - x.getBoundingClientRect().right
-          )
+        ...hyou.map((x) => Math.round(haba(x).right - haba(x.parentElement).right)),
+        // マスの 中の 字も 画面の 幅の 中（巻き棒の 下に 入らない）
+        ...hyou.flatMap((x) =>
+          Array.from(x.querySelectorAll('td,th'), (c) => {
+            const r = document.createRange();
+            r.selectNodeContents(c);
+            return Math.round(haba(r).right - d.clientWidth);
+          })
         )
       ),
-      // ★縮めすぎ★＝箱の 中の 幅 − 紙の 幅（右の 空き）。0.5倍に 縮めすぎる 壊れ方は 切れないので 別に 見る（対立役）
-      aki: Math.max(
-        0,
-        ...waku.map((x) =>
-          Math.round(x.clientWidth - x.firstElementChild.getBoundingClientRect().width)
-        )
-      ),
+      // ★細すぎ★＝箱の 幅 − 表の 幅（右の 空き）
+      aki: Math.max(0, ...hyou.map((x) => Math.round(x.parentElement.clientWidth - haba(x).width))),
     };
   });
   m.kawari = kawari;
   return m;
 }
 
-for (const na of ['uriage', 'shukei']) {
-  test(`★${na}：PC 800×700 で 紙を 入れて 巻き棒が 出ても 右が 切れない★`, async ({ page }) => {
+for (const na of ['shukei']) {
+  test(`★${na}：PC 800×700 で 数字を 入れて 巻き棒が 出ても 右が 切れない★`, async ({ page }) => {
     await hiraku(page, na, 800, 700);
     const m = await hakaru(page);
     expect(m.errs, '★window の error が 出ている★').toEqual([]);
     expect(m.bou, '★巻き棒が 幅を 取っていない＝この 形を 測っていない★').toBeGreaterThan(0);
-    expect(m.maisu, '★紙が 1枚も 無い＝何も 測っていない★').toBeGreaterThan(0);
-    expect(m.migi, '★紙が 右で 切れている（見切れ）★').toBeLessThanOrEqual(1);
-    expect(m.aki, '★紙を 縮めすぎ（右に 空き）★').toBeLessThanOrEqual(3);
-    expect(m.kawari, '★落ち着いた 後も 紙が 描き直され 続ける★').toBe(0);
+    expect(m.maisu, '★表が 1つも 無い＝何も 測っていない★').toBeGreaterThan(0);
+    expect(m.migi, '★表が 右で 切れている（見切れ）★').toBeLessThanOrEqual(1);
+    expect(m.page, '★ページが 横に はみ出している★').toBeLessThanOrEqual(0);
+    expect(m.aki, '★表が 細すぎ（右に 空き）★').toBeLessThanOrEqual(3);
+    expect(m.kawari, '★落ち着いた 後も 数字が 描き直され 続ける★').toBe(0);
   });
 
-  test(`★${na}：PC 800・紙の 後で ページが 伸びて 巻き棒が 出ても 右が 切れない★`, async ({
+  test(`★${na}：PC 800・数字の 後で ページが 伸びて 巻き棒が 出ても 右が 切れない★`, async ({
     page,
   }) => {
     await hiraku(page, na, 800, 3000);
@@ -158,9 +165,115 @@ for (const na of ['uriage', 'shukei']) {
     const m = await hakaru(page);
     expect(m.errs, '★window の error が 出ている★').toEqual([]);
     expect(m.bou, '★伸ばしても 巻き棒が 出ない＝この 形を 測っていない★').toBeGreaterThan(0);
-    expect(m.maisu, '★紙が 1枚も 無い＝何も 測っていない★').toBeGreaterThan(0);
-    expect(m.migi, '★紙が 右で 切れている（見切れ）★').toBeLessThanOrEqual(1);
-    expect(m.aki, '★紙を 縮めすぎ（右に 空き）★').toBeLessThanOrEqual(3);
-    expect(m.kawari, '★落ち着いた 後も 紙が 描き直され 続ける★').toBe(0);
+    expect(m.maisu, '★表が 1つも 無い＝何も 測っていない★').toBeGreaterThan(0);
+    expect(m.migi, '★表が 右で 切れている（見切れ）★').toBeLessThanOrEqual(1);
+    expect(m.page, '★ページが 横に はみ出している★').toBeLessThanOrEqual(0);
+    expect(m.aki, '★表が 細すぎ（右に 空き）★').toBeLessThanOrEqual(3);
+    expect(m.kawari, '★落ち着いた 後も 数字が 描き直され 続ける★').toBe(0);
   });
 }
+
+// ★売上表の 画面は まだ 縮めた 紙を 出す＝前の 測り方の まま★（月次集計だけ 数字の 画面に なった・2027-01-01）
+test.describe('売上表（縮めた 紙）', () => {
+  async function hiraku(page, na, w, h) {
+    await page.addInitScript(() => {
+      window.__errs = [];
+      window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
+    });
+    await page.clock.setFixedTime(new Date('2026-01-20T12:00:00+09:00'));
+    await page.route('**/js/dk-session.js*', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: sess() })
+    );
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/' + na + '.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#kamiMado .kami-mise-waku').first()).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(800);
+  }
+  async function hakaru(page) {
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))
+        )
+    );
+    // ★落ち着いた 後 0.5秒 紙が 描き直され 続けないか★（縮め 続ける 壊れ方は error も 切れも 出ない・対立役）
+    const kawari = await page.evaluate(
+      () =>
+        new Promise((r) => {
+          let n = 0;
+          const mo = new MutationObserver((l) => {
+            n += l.length;
+          });
+          document.querySelectorAll('#kamiMado .kami-mise-waku').forEach((w) => {
+            mo.observe(w, { attributes: true, attributeFilter: ['style', 'data-sc'] });
+            if (w.firstElementChild)
+              mo.observe(w.firstElementChild, { attributes: true, attributeFilter: ['style'] });
+          });
+          setTimeout(() => {
+            mo.disconnect();
+            r(n);
+          }, 500);
+        })
+    );
+    const m = await page.evaluate(() => {
+      const d = document.documentElement;
+      const waku = Array.from(document.querySelectorAll('#kamiMado .kami-mise-waku'));
+      return {
+        errs: window.__errs,
+        bou: window.innerWidth - d.clientWidth,
+        maisu: waku.length,
+        migi: Math.max(
+          0,
+          ...waku.map((x) =>
+            Math.round(
+              x.firstElementChild.getBoundingClientRect().right - x.getBoundingClientRect().right
+            )
+          )
+        ),
+        // ★縮めすぎ★＝箱の 中の 幅 − 紙の 幅（右の 空き）。0.5倍に 縮めすぎる 壊れ方は 切れないので 別に 見る（対立役）
+        aki: Math.max(
+          0,
+          ...waku.map((x) =>
+            Math.round(x.clientWidth - x.firstElementChild.getBoundingClientRect().width)
+          )
+        ),
+      };
+    });
+    m.kawari = kawari;
+    return m;
+  }
+
+  for (const na of ['uriage']) {
+    test(`★${na}：PC 800×700 で 紙を 入れて 巻き棒が 出ても 右が 切れない★`, async ({ page }) => {
+      await hiraku(page, na, 800, 700);
+      const m = await hakaru(page);
+      expect(m.errs, '★window の error が 出ている★').toEqual([]);
+      expect(m.bou, '★巻き棒が 幅を 取っていない＝この 形を 測っていない★').toBeGreaterThan(0);
+      expect(m.maisu, '★紙が 1枚も 無い＝何も 測っていない★').toBeGreaterThan(0);
+      expect(m.migi, '★紙が 右で 切れている（見切れ）★').toBeLessThanOrEqual(1);
+      expect(m.aki, '★紙を 縮めすぎ（右に 空き）★').toBeLessThanOrEqual(3);
+      expect(m.kawari, '★落ち着いた 後も 紙が 描き直され 続ける★').toBe(0);
+    });
+
+    test(`★${na}：PC 800・紙の 後で ページが 伸びて 巻き棒が 出ても 右が 切れない★`, async ({
+      page,
+    }) => {
+      await hiraku(page, na, 800, 3000);
+      const mae = await hakaru(page);
+      expect(mae.bou, '★伸ばす 前から 巻き棒が 在る＝後から 出る 形を 測っていない★').toBe(0);
+      await page.evaluate(() => {
+        const d = document.createElement('div');
+        d.style.height = '4000px';
+        document.body.appendChild(d);
+      });
+      await page.waitForTimeout(300);
+      const m = await hakaru(page);
+      expect(m.errs, '★window の error が 出ている★').toEqual([]);
+      expect(m.bou, '★伸ばしても 巻き棒が 出ない＝この 形を 測っていない★').toBeGreaterThan(0);
+      expect(m.maisu, '★紙が 1枚も 無い＝何も 測っていない★').toBeGreaterThan(0);
+      expect(m.migi, '★紙が 右で 切れている（見切れ）★').toBeLessThanOrEqual(1);
+      expect(m.aki, '★紙を 縮めすぎ（右に 空き）★').toBeLessThanOrEqual(3);
+      expect(m.kawari, '★落ち着いた 後も 紙が 描き直され 続ける★').toBe(0);
+    });
+  }
+});

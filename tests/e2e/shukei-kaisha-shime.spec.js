@@ -205,6 +205,28 @@ test('★① 20日締め：10月＝9/21〜10/20（売上・実費・請求書・
   const kami2 = await page.evaluate(() => document.getElementById('kamiMado').textContent);
   expect(kami2).toContain('9/21');
   expect(kami2).toContain('2026年 10月（9/21 〜 10/20）');
+  // 日ごとの 1行目＝締めの 初めの 日・計の 名前にも 期間（J9c）
+  const hiAtama = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('#kamiMado .g-okane tbody tr'), (r) =>
+      Array.from(r.cells, (c) => c.textContent)
+    )
+  );
+  expect(hiAtama).toHaveLength(32); // 30日＋計 2つ
+  expect(hiAtama[0]).toEqual(['9/21（月）', '0', '0', '0', '0', '0']);
+  expect(hiAtama[4]).toEqual(['9/25（金）', '9,500', '7,000', '3,000', '0', '500']);
+  expect(hiAtama[15].slice(0, 2)).toEqual(['前半の計（9/21 〜 10/5）', '29,500']);
+  expect(hiAtama[31].slice(0, 2)).toEqual(['後半の計（10/6 〜 10/20）', '0']);
+  // 渡す 紙も 同じ 日・同じ 曜日から
+  const kamiHi = await page.evaluate(() => {
+    let ji = [];
+    window.KamiPdf.dasu = (mai) => {
+      ji = Array.from([].concat(mai)[0].el.querySelectorAll('.hiyoko th'), (x) => x.textContent);
+      return Promise.resolve({ mai: 1, missing: [] });
+    };
+    document.getElementById('kamiPdf').click();
+    return ji.slice(0, 3);
+  });
+  expect(kamiHi).toEqual(['日', '9/21月', '9/22火']);
 
   // 細かい 表：月を 10月に・内訳の 題・日ごとの 売上／距離／電子決済
   await page.evaluate(() => {
@@ -313,6 +335,52 @@ test('★③ 締め日の 列が 読めない ⇒ 末日に 倒さず 止める�
     expect(t).toContain('締め日');
     expect(t).not.toMatch(/\d{1,3},\d{3}/);
   });
+  expect(err).toEqual([]);
+});
+
+test('★③の2 締め日が 読めない 時の 細かい 表の 訳は 狭い 幅でも 切れない（折り返す）★', async ({
+  page,
+}) => {
+  const T = souko({ shifts: [shift('b1', '2026-10-05', 20000)], sales: {} });
+  delete T.dk_sales_settings[0].kaisha_shime_hi;
+  const err = await hiraku(page, T, '2026-10-24T12:00:00+09:00');
+  await page.evaluate(() => {
+    document.getElementById('motoHyou').open = true;
+    document.querySelector('[data-uri="month"]').click();
+    document.querySelector('[data-kyori="month"]').click();
+    document.getElementById('dkSegM').click(); // 駐車場代の 表も ここで 描く
+  });
+  for (const width of [280, 320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    // WebKit は 幅を 変えた 直後の 1回目だけ 前の 幅の 箱を 返す＝並べ直しを 待ち、1回 読み捨てる
+    await page.evaluate(
+      () =>
+        new Promise((k) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              document.getElementById('uriTbl').parentElement.getBoundingClientRect();
+              k();
+            })
+          )
+        )
+    );
+    const deta = await page.evaluate(() =>
+      ['uriBody', 'kyoriBody', 'dkBody', 'chushaBody'].map((id) => {
+        const td = document.querySelector('#' + id + ' td');
+        const ji = document.createRange();
+        ji.selectNodeContents(td);
+        const r = ji.getBoundingClientRect();
+        const hako = td.closest('table').parentElement.getBoundingClientRect();
+        return {
+          shime: td.textContent.includes('締め日'),
+          mieru: r.width > 100, // 隠れた 箱（幅 0）を 測って 緑に しない
+          kireta: r.right > hako.right + 0.5,
+        };
+      })
+    );
+    const yoi = { shime: true, mieru: true, kireta: false };
+    expect(deta, '★幅' + width + 'で 訳が 切れた★').toEqual([yoi, yoi, yoi, yoi]);
+  }
   expect(err).toEqual([]);
 });
 

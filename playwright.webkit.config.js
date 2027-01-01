@@ -139,8 +139,19 @@ export const WEBKIT_KUMI = [
   'shukei-hi-midashi.spec.js',
   // 月次集計＝会社が 読めない・無い・選んでいない 時の 訳が 残る（2026-12-27 J9a00）
   'shukei-kaisha-yomenai.spec.js',
+  'shukei-yominaoshi.spec.js',
+  // 始めの 部品（js）が 届いて いない 時（2027-01-01 J9e4e）
+  'shukei-buhin-nashi.spec.js',
+  // 月次集計の 細かい 表＝数字が 隣の 升目に 重ならない（2027-01-01 J9d）
+  'shukei-hosoi-hyou.spec.js',
+  // 月次集計＝止めた 訳の 字と 直る 手順が 合う・狭い 幅で 切れない（2027-01-01 J9e4c）
+  'shukei-tome-kotoba.spec.js',
+  // 月次集計＝会社の 締め日／読めない 時の 表の 訳が 狭い 幅で 切れない（2026-12-31 J9e0）
+  'shukei-kaisha-shime.spec.js',
   // 月次集計＝読み込み中・止まった・転んだ 時に 前の 年の 額や 字を 残さない（2026-12-27 J9a0）
   'shukei-joutai.spec.js',
+  // 月次集計の 数字の 画面（案1）＝紙と 同じ 額・狭い 幅で はみ出さない（2026-12-27 J9b）
+  'shukei-an1.spec.js',
   // 新しい 版の SW が activate しても 住所の 置き場の 箱 jusho-f は 残る（12-21 J4b2）
   'jusho-f-sw-nokoru.spec.js',
   // 住所の 置き場を 画面に 繋ぐ（webdriver は 送らない・送りの 形・shadow の 住所＝off・12-21 J4c）
