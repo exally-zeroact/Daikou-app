@@ -280,6 +280,7 @@
     var tamotsu = box.offsetHeight;
     if (tamotsu) box.style.minHeight = tamotsu + 'px';
     box.innerHTML = html;
+    adjNuruZen();
     kamiMadoNuru();
     box.style.minHeight = '';
   }
