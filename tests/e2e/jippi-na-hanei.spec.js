@@ -229,7 +229,7 @@ async function getsujiKami(page, o) {
   });
   await page.selectOption('#kamiTsuki', '1');
   await page.locator('#kamiMonth').click();
-  await page.locator('#kamiMado .kami-mise-waku').first().click();
+  await page.locator('#kamiPdf').click();
   await page.waitForTimeout(600);
   return page.evaluate(() => window.__kami[0] || '');
 }

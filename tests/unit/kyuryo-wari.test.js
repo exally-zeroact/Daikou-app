@@ -69,6 +69,16 @@ describe('★殻（kyuryo.html）の 形★', () => {
   });
 });
 
+// ★月次集計の 画面の 数字は js/kami-hyou.js が 返す（gamen）★＝新しい 画面と 古い 控えの js が 組に なると 数字が 出せない（2026-12-27 J9b）
+describe('★月次集計（shukei.html）の 指紋★', () => {
+  it('shukei.html の kami-hyou.js の ?v= ＝ 今の 中身の 指紋', () => {
+    expect(SH.WARI['shukei.html']).toEqual(['js/kami-hyou.js']);
+    const h = fs.readFileSync(path.join(ROOT, 'shukei.html'), 'utf8');
+    expect(h.match(/<script src="js\/kami-hyou\.js\?v=[0-9a-f]{10}"><\/script>/g)).toHaveLength(1);
+    expect(SH.kakikae(h, ROOT, 'shukei.html').zure).toEqual([]);
+  });
+});
+
 // ★⑤ 字で 読む 試験の 縛り★
 //   kyuryo.html を 名前（字）で 持って fs.readFileSync する 試験は、yomuGamen を 使う か RAW に 載る。
 //   RAW＝★殻 そのもの（link/script の 並び・?v=・refs）を 見る★ 物だけ。

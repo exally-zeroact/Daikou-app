@@ -190,9 +190,17 @@ async function tomaru(page, x) {
   await page.waitForTimeout(500);
   expect(await page.evaluate(ima), '★0.5秒 後に 変わった★').toEqual(matsu(x));
   // 1つ 押す たび
-  await page.locator('#motoHyou > summary').click();
+  // 会社が 読めない 時は「細かい 表で 見る」も 空の 月の 箱も 出さない・訳は 1つだけ（2026-12-31 J9e4a）
+  await expect(page.locator('#motoHyou')).toBeHidden();
+  await expect(page.locator('#tsukiHako')).toBeHidden();
+  await expect(page.locator('#kamiMsg')).toBeHidden();
+  const mieru = await page.evaluate(
+    () => ['err', 'msg'].filter((id) => document.getElementById(id).innerText.trim()).length
+  );
+  expect(mieru, '★見える 訳は 1つ★').toBe(1);
   for (const s of OSU) {
-    await page.locator(s).click();
+    // 隠れた 釦も 在る ＝ 指で なく DOM で 押す（押しても 何も 変わらない 事を 見る）
+    await page.evaluate((x) => document.querySelector(x).click(), s);
     expect(await page.evaluate(ima), '★' + s + ' を 押すと 変わった★').toEqual(matsu(x));
   }
   await page.waitForTimeout(300);
@@ -254,54 +262,39 @@ test('★1社＝名前・紙・表は 今まで通り★', async ({ page }) => {
   const err = await hiraku(page, ok(ICHI));
   await expect
     .poll(() => page.evaluate(ima).then((r) => [r.sub, r.nen, r.kamiMsg]), { timeout: 15000 })
-    .toEqual(['見張り用', '2026年', '紙を 押すと PDF で 開きます。']);
+    .toEqual(['見張り用', '2026年', '']); // 月次集計は 数字（J9b）
   await page.locator('#motoHyou > summary').click();
   await page.locator('[data-uri="year"]').click();
   await page.locator('[data-kyori="year"]').click();
   const r = await page.evaluate(ima);
   expect([r.err, r.errMieru, r.msg, r.msgMieru, r.obi]).toEqual(['', false, '', false, false]);
-  expect(r.kamiMado, '★紙が 出ていない★').toContain('見張り用');
+  expect(r.kamiMado, '★数字が 出ていない★').toContain('class="gm"');
+  await page.locator('#kamiTsuki').selectOption('12');
+  await expect(page.locator('#kamiMado .g-ookii')).toHaveText('20,000 円');
   expect(r.hyou[0].join('|'), '★売上＝3,000＋20,000★').toContain('23,000');
   expect(r.hyou[1].join('|'), '★距離＝実車 1+1・総 2+2 km★').toMatch(/2\.0.*4\.0/);
   expect(r.atama[2]).toContain('メーター');
   expect(r.hyou[2].length, '★電子決済＝12か月★').toBe(12);
   expect(r.atama[3]).toContain('10月の 日');
   expect(r.hoka[1], '★月ごとの 表★').toContain('20,000');
-  // 紙の 札を 変えても 紙が 出る
+  // 札を 変えても 数字が 出る
   await page.locator('#kamiYear').click();
   const r2 = await page.evaluate(ima);
-  expect(r2.kamiMsg).toBe('紙を 押すと PDF で 開きます。');
+  expect(r2.kamiMsg).toBe('');
   expect(r2.kamiMado).toContain('23,000');
+  // ★会社の 名前は 紙に 載る★（画面の 数字には 出ない・J9c）＝釦で 渡す 紙で 見る
+  const kami = await page.evaluate(() => {
+    let ji = '';
+    window.KamiPdf.dasu = (mai) => {
+      ji = [].concat(mai)[0].el.textContent;
+      return Promise.resolve({ mai: 1, missing: [] });
+    };
+    document.getElementById('kamiPdf').click();
+    return ji;
+  });
+  expect(kami, '★紙に 会社の 名前が 無い★').toContain('見張り用');
+  expect(kami).toContain('23,000');
   expect(err).toEqual([]);
 });
 
-test('★細かい 表の 訳の 行は 狭い 幅でも 切れない（折り返す）★', async ({ page }) => {
-  await hiraku(page, ok([ICHI[0], { company_id: CO2, name: '見張り用2' }])); // 一番 長い 訳＝C
-  await expect.poll(() => page.evaluate(ima).then((r) => r.hyou[3])).toEqual([C.bun]);
-  await page.locator('#motoHyou > summary').click();
-  for (const width of [280, 320, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    // WebKit は 幅を 変えた 直後の 1回目だけ 前の 幅の 箱を 返す（249 → 289）＝並べ直しを 待ち、1回 読み捨てる
-    await page.evaluate(
-      () =>
-        new Promise((k) =>
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              document.getElementById('uriTbl').parentElement.getBoundingClientRect();
-              k();
-            })
-          )
-        )
-    );
-    const deta = await page.evaluate(() =>
-      ['uriBody', 'kyoriBody', 'dkBody', 'chushaBody'].map((id) => {
-        const td = document.querySelector('#' + id + ' td');
-        const ji = document.createRange();
-        ji.selectNodeContents(td);
-        const hako = td.closest('table').parentElement.getBoundingClientRect();
-        return ji.getBoundingClientRect().right > hako.right + 0.5;
-      })
-    );
-    expect(deta, '★幅' + width + 'で 訳が 切れた★').toEqual([false, false, false, false]);
-  }
-});
+// 細かい 表の 訳の 折り返し ＝ shukei-kaisha-shime.spec.js の ③の2（会社が 読めない 時は 表ごと 出さない）

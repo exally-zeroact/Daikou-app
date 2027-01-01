@@ -26,6 +26,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // ★割った画面 → 外へ出した 自前の ファイル★（増やす時は ここに 足す）
 export const WARI = {
   'kyuryo.html': ['css/kyuryo.css', 'js/kyuryo.js'],
+  // 月次集計の 数字の 画面は js/kami-hyou.js の 字を 出す＝古い 控えの js と 新しい 画面が 組に ならない様に（2026-12-27 J9b）
+  'shukei.html': ['js/kami-hyou.js'],
 };
 
 export function shimon(buf) {
